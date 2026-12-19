@@ -1,4 +1,5 @@
 import type { EngineInterface, Register, TurnStepResult } from 'claude-code'
+import { drawPanel, isPanelUp, openPanel, PANEL, panelClosed, show, togglePanel } from './panel'
 
 /** What Jarvis is told. It matches LinkEvent in Jarvis's LinkServer.cs. */
 type Report =
@@ -31,6 +32,15 @@ let started = 0 // Those this turn added, whose ids are not known yet.
 let told = 0 // The count Jarvis has.
 const background = () => running.size + started
 const jobs = () => Math.max(requests, tools) + background()
+
+// What the panel shows. Unlike Jarvis it follows every turn, spoken or typed.
+let isInTurn = false
+let isAnswering = false
+let isWaiting = false
+function look($: EngineInterface): void {
+  const mood = isWaiting ? 'waiting' : isAnswering ? 'answering' : isInTurn ? 'thinking' : 'ready'
+  show($, mood, isInTurn ? jobs() : background())
+}
 
 /** Reports to Jarvis. Its answer says whether a prompt or turn was spoken, and if the reply will be read aloud. */
 async function tell($: EngineInterface, report: Report): Promise<{ isSpoken?: boolean; isReadAloud?: boolean; isKept?: boolean; state?: string }> {
@@ -84,6 +94,7 @@ function send($: EngineInterface, report: Report): void {
 
 /** Reports how many things Claude is working on, if that changed. */
 function count($: EngineInterface): void {
+  look($)
   queue = queue.then(async () => {
     if (!isSpoken || told === jobs()) return
     told = jobs()
@@ -119,7 +130,7 @@ export const register: Register = on => {
     await $.command.register({
       name: 'jarvis',
       description: 'Talk to Claude: start a voice call, with the rings',
-      argumentHint: '[install | hangup]',
+      argumentHint: '[panel | hangup | install]',
       isTerminalOnly: true,
     })
     return next(e)
@@ -129,12 +140,14 @@ export const register: Register = on => {
     const wish = e.args.trim().toLowerCase()
     const isWindows = (await $.env.get('APPDATA')) !== undefined
     if (wish === 'install') {
-      if (!isWindows) return { text: 'The Jarvis app runs on Windows only. /jarvis starts a call here too, without the rings.' }
+      if (!isWindows) return { text: 'The Jarvis app runs on Windows only. /jarvis starts a call here too, with the rings in a panel.' }
       await $.process.run(['explorer.exe', SETUP]) // Opens the browser, with its usual checks.
       return { text: 'Your browser is fetching Jarvis-Setup.exe. Open it and press Install, then type /jarvis.' }
     }
+    if (wish === 'panel') return { text: (await togglePanel($)) ? 'The rings are in the panel. /jarvis panel closes it.' : 'The panel is closed.' }
     const isLeaving = wish === 'hangup'
-    const hasRings = isLeaving || !isWindows || (await open($))
+    const hasApp = isLeaving || (isWindows && (await open($)))
+    const hasPanel = !hasApp && (await openPanel($))
     // One command cannot run another, so /voice follows once this one is over.
     void $.clock.after(50, async () => {
       try {
@@ -143,7 +156,9 @@ export const register: Register = on => {
         $.ui.toast(`/voice did not start: ${error}`)
       }
     })
-    return hasRings ? {} : { text: 'Starting the call. To see the rings as well, get the Jarvis app with /jarvis install.' }
+    if (hasApp) return {}
+    const start = hasPanel ? 'Starting the call, with the rings in a panel.' : 'Starting the call.'
+    return { text: isWindows ? `${start} For rings that follow your voice, get the Jarvis app with /jarvis install.` : start }
   })
 
   on('prompt.submit', async ($, e, next) => {
@@ -169,6 +184,8 @@ export const register: Register = on => {
   on('turn.start', ($, e, next) => {
     if (e.agentId !== undefined) return next(e)
     ;[requests, tools] = [1, 0]
+    ;[isInTurn, isAnswering] = [true, false]
+    look($)
     if (dictated !== undefined && e.text === dictated) {
       // It may have waited behind another turn, whose end switched speaking off.
       isSpoken = true
@@ -191,8 +208,10 @@ export const register: Register = on => {
   on('turn.step', async function* ($, e, next) {
     if (e.agentId !== undefined) return yield* next(e)
     tools = 0 // The last step's are done, or this one would not have begun.
+    isAnswering = false
     count($)
-    if (!isSpoken || !isReadAloud) {
+    const isHeard = isSpoken && isReadAloud
+    if (!isHeard && !isPanelUp()) {
       const result = yield* next(e)
       startTools($, result.toolUses)
       return result
@@ -201,14 +220,17 @@ export const register: Register = on => {
     let block: number | undefined
     for await (const chunk of stream) {
       if (chunk.kind === 'text') {
-        say($, block === undefined || block === chunk.index ? chunk.text : `\n\n${chunk.text}`)
+        if (isHeard) say($, block === undefined || block === chunk.index ? chunk.text : `\n\n${chunk.text}`)
         block = chunk.index
+        isAnswering = true
+        look($)
       }
       yield chunk
     }
     // What Claude says before using a tool should be heard now, not after it.
-    if (block !== undefined) say($, '\n\n')
+    if (isHeard && block !== undefined) say($, '\n\n')
     const result = await stream.result
+    if (result.toolUses.length > 0) isAnswering = false
     startTools($, result.toolUses)
     return result
   })
@@ -218,12 +240,16 @@ export const register: Register = on => {
     if (e.agent_id === undefined && e.background_tasks !== undefined) {
       running = new Set(e.background_tasks.map(task => task.id))
       started = 0
+      look($)
     }
     return next(e)
   })
 
   on('session.state', ($, e, next) => {
     const status = e.status
+    isWaiting = status === 'waiting'
+    if (status === 'idle') [isInTurn, isAnswering] = [false, false]
+    look($)
     // In the queue, because Jarvis may not have said yet whether this turn is part of a call.
     if (status !== 'idle') queue = queue.then(async () => void (isSpoken && (await tell($, { type: 'status', status }))))
     return next(e)
@@ -231,6 +257,8 @@ export const register: Register = on => {
 
   on('turn.complete', async ($, e, next) => {
     if (e.agentId !== undefined) return next(e)
+    ;[isInTurn, isAnswering] = [false, false]
+    look($)
     await queue // A short turn can end before Jarvis has said whether it is part of a call.
     if (isSpoken) {
       isSpoken = false
@@ -239,6 +267,14 @@ export const register: Register = on => {
       await queue // The last words must reach Jarvis before this turn lets go.
     }
     return next(e)
+  })
+
+  on('ui.render', { component: 'Pane', requestId: PANEL }, ($, e) => drawPanel($, e))
+
+  on('ui.close', async ($, e, next) => {
+    const closed = await next(e)
+    if (e.id === PANEL) panelClosed()
+    return closed
   })
 
   on('session.end', async ($, e, next) => {

@@ -12,6 +12,8 @@ and show when Claude listens, thinks, works and talks.
 - **In a session you open through Jarvis** (`/jarvis`, the shortcut or the tray icon): the rings
   stay up until that session closes, between and after calls too, and also show Claude working
   on what you type. Ctrl+Alt+J hides them in the meantime.
+- **Without the Jarvis app**, or outside Windows: `/jarvis` shows simpler rings in a panel inside
+  Claude Code. See [Without the app](#without-the-app).
 - **In the Claude desktop app:** the rings appear during voice calls. This is not confirmed on
   a real call yet, and Claude keeps its own voice there.
 
@@ -33,6 +35,7 @@ left running in the background. They stay while anyone talks, so you can see tha
 | Open a new Claude session, without a call | | Double-click the tray icon, or use its menu |
 | Talk to Claude, or show the call you are in | Ctrl+Alt+T | Jarvis's menu in the tray |
 | Talk to Claude in the terminal you are in | type `/jarvis` | |
+| Show the rings in a panel in the terminal, or close it | type `/jarvis panel` | |
 | Mute a call, and unmute it | Ctrl+Alt+M | Click the middle of the rings |
 | Move and resize the rings | | Hold the middle of the rings |
 | Show or hide the rings | Ctrl+Alt+J | Jarvis's menu in the tray |
@@ -71,6 +74,16 @@ admin rights are needed.
 2. Type `/jarvis install`. Your browser fetches the Jarvis app; open it and press **Install**.
 3. Type `/jarvis` to start a call, with the rings.
 
+### Without the app
+
+Step 1 and `/jarvis` are enough if you cannot or do not want to install a program. The rings then
+appear in a panel: beside the conversation in Claude Code's fullscreen layout, and above the prompt
+otherwise. They show when Claude thinks, answers, waits for you and works on several things.
+
+The panel cannot hear, so its rings do not follow anyone's voice, and Claude may still be talking
+when it says "Ready". Above the prompt, a question from Claude takes its place until you answer.
+Reading aloud, muting, the shortcuts and the tray icon need the app.
+
 ### Or with the setup program
 
 1. Download **[Jarvis-Setup.exe](https://github.com/tpk-ror/jarvis/releases/latest/download/Jarvis-Setup.exe)**,
@@ -85,6 +98,9 @@ info**, then **Run anyway**. To be sure of the file first, compare its SHA-256 w
 [release page](https://github.com/tpk-ror/jarvis/releases/latest):
 
     Get-FileHash Jarvis-Setup.exe
+
+If Windows offers no way to run it, Smart App Control or your organization blocks programs that are
+not signed. Use Jarvis [without the app](#without-the-app) there.
 
 Run a newer setup program to update. Remove Jarvis under **Settings > Apps**.
 
