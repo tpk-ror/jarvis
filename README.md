@@ -9,6 +9,9 @@ and show when Claude listens, thinks, works and talks.
 - **On a call in a terminal** (`/voice call`): the rings stay up for the whole call and follow
   you, Claude's voice and the work going on in that terminal. The call keeps its own voice;
   Jarvis reads nothing aloud, so you never hear two.
+- **In a session you open through Jarvis** (`/jarvis`, the shortcut or the tray icon): the rings
+  stay up until that session closes, between and after calls too, and also show Claude working
+  on what you type. Ctrl+Alt+J hides them in the meantime.
 - **In the Claude desktop app:** the rings appear during voice calls. This is not confirmed on
   a real call yet, and Claude keeps its own voice there.
 
@@ -27,6 +30,7 @@ left running in the background. They stay while anyone talks, so you can see tha
 
 | | Shortcut | With the mouse |
 |---|---|---|
+| Open a new Claude session, without a call | | Double-click the tray icon, or use its menu |
 | Talk to Claude, or show the call you are in | Ctrl+Alt+T | Jarvis's menu in the tray |
 | Talk to Claude in the terminal you are in | type `/jarvis` | |
 | Mute a call, and unmute it | Ctrl+Alt+M | Click the middle of the rings |
@@ -35,9 +39,11 @@ left running in the background. They stay while anyone talks, so you can see tha
 
 Choose other shortcuts, or turn them off, under **Shortcuts** in the menu.
 
-- **Talking** opens Claude Code in a new window, in the folder of your last call, and starts a call.
+- **New sessions** open in the folder of your last call. **New Claude session in…** asks for another
+  folder first, which is then used from there on.
+- **Talking** opens Claude Code in a new window, in that same folder, and starts a call.
 - **`/jarvis`** starts the call in the Claude Code session you type it in, and Jarvis too if it is
-  not running. `/jarvis hangup` ends the call.
+  not running. `/jarvis hangup` ends the call, and `/jarvis install` fetches the app.
 - **Muting** works on calls in a terminal and in the desktop app. Claude then hears silence, goes on
   working and can still talk to you; other programs still hear the microphone. The rings show
   "Muted" until you unmute or hang up.
@@ -49,20 +55,55 @@ Choose other shortcuts, or turn them off, under **Shortcuts** in the menu.
 **Ask Claude to look at your screen** and it takes one picture of the monitor your mouse is on,
 answers, and deletes the picture.
 
-## Set up
+## Install
+
+You need 64-bit Windows 10 or 11 and [Claude Code](https://code.claude.com/docs/en/overview). No
+admin rights are needed.
+
+### From Claude Code
+
+1. In a terminal, start Claude Code and type
+
+       /plugin install jarvis --marketplace tpk-ror/jarvis
+
+   Answer `y` to add the marketplace, and choose to install it for yourself. If `/jarvis` is not
+   known afterwards, type `/reload-plugins`.
+2. Type `/jarvis install`. Your browser fetches the Jarvis app; open it and press **Install**.
+3. Type `/jarvis` to start a call, with the rings.
+
+### Or with the setup program
+
+1. Download **[Jarvis-Setup.exe](https://github.com/tpk-ror/jarvis/releases/latest/download/Jarvis-Setup.exe)**,
+   open it and press **Install**. It connects itself to Claude Code, so step 1 above is not needed.
+2. In Claude Code, type `/jarvis`, or press Ctrl+Alt+T anywhere. Claude Code windows that were
+   already open need `/reload-plugins` first.
+
+### If Windows warns you
+
+Windows may say it protected your PC, because the program is new and not signed. Choose **More
+info**, then **Run anyway**. To be sure of the file first, compare its SHA-256 with the one on the
+[release page](https://github.com/tpk-ror/jarvis/releases/latest):
+
+    Get-FileHash Jarvis-Setup.exe
+
+Run a newer setup program to update. Remove Jarvis under **Settings > Apps**.
+
+### Or build it yourself
 
     pwsh scripts/publish.ps1        # builds dist\Jarvis.App.exe; needs the .NET 10 SDK
-    pwsh scripts/setup-voice.ps1    # the voice: about 10 GB with its Python packages, needs an NVIDIA GPU
+    pwsh scripts/setup-voice.ps1    # optional: the voice, about 10 GB, needs an NVIDIA GPU
     claude plugin install jarvis --marketplace "$PWD\claude-code"   # the add-on, for every terminal
     dist\Jarvis.App.exe
 
-Sessions that were already open need `/reload-plugins` to pick up the add-on. Without it the
-rings still follow voices, but not what Claude is doing, and nothing is read aloud.
+`pwsh scripts/make-installer.ps1` makes the setup program.
+
+## The tray icon
 
 Jarvis lives in the system tray. Right-click it to choose or add a voice, turn reading aloud
 off, or start it with Windows.
 
-The voice takes about half a minute to load and then keeps roughly 3 GB of graphics memory.
+Reading replies aloud is optional. Tick it in the setup program, or choose **Set up reading aloud**
+in the menu later. The voice takes about half a minute to load and then keeps roughly 3 GB of graphics memory.
 Turning off "Read replies aloud" gives it back.
 
 ## Voices
@@ -80,7 +121,7 @@ git ignores. The built-in voice, Butler, was made from a written description, no
   reports only whether Claude is busy, waiting or done, and how many things it is working on.
 - Muting uses Windows' own volume setting for Claude. If Jarvis is ended by force while you are
   muted, Claude stays muted until Jarvis runs again.
-- The folder of your last call is kept in `%APPDATA%\Jarvis\settings.json`, for starting the next.
+- The folder for new sessions and calls is kept in `%APPDATA%\Jarvis\settings.json`.
 - Claude takes a picture of your screen only when you ask it to look. Everything on that screen
   is then sent to Claude as part of the conversation, so close anything private first.
 - For dictated prompts the add-on also tells Claude that the reply will be heard, so it answers

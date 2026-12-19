@@ -8,16 +8,11 @@ namespace Jarvis.App;
 /// <summary>Opens Claude Code in a window of its own, or brings one that is open to the front.</summary>
 public static class ClaudeWindow
 {
-    /// <summary>Starts Claude Code in a folder with a first command, such as /voice call.</summary>
-    public static Process Start(string folder, string command)
+    /// <summary>Starts Claude Code in a folder, perhaps with a first command, such as /voice call.</summary>
+    public static Process Start(string folder, string? command = null)
     {
-        string installed = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "bin", "claude.exe");
-        var info = new ProcessStartInfo(File.Exists(installed) ? installed : "claude") { WorkingDirectory = folder, UseShellExecute = false };
-        info.ArgumentList.Add(command);
-        // If Claude Code started Jarvis, the new one must not take itself for a part of that session.
-        if (info.Environment.ContainsKey("CLAUDECODE"))
-            foreach (string name in info.Environment.Keys.Where(n => n.StartsWith("CLAUDE", StringComparison.OrdinalIgnoreCase) || n == "AI_AGENT").ToList())
-                info.Environment.Remove(name);
+        ProcessStartInfo info = command is null ? ClaudeCommand.Describe() : ClaudeCommand.Describe(command);
+        info.WorkingDirectory = folder;
         return Process.Start(info)!;
     }
 

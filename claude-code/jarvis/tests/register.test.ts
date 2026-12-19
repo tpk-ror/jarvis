@@ -11,7 +11,7 @@ function world(on: On, options: { isDictated: boolean; isInCall?: boolean; isRea
   const posts: Post[] = []
   const contexts: (readonly string[] | undefined)[] = []
 
-  mock.env(on, { APPDATA: 'C:\\data' })
+  mock.env(on, { APPDATA: 'C:\\data', LOCALAPPDATA: 'C:\\local' })
   on('process.hookEnv', () => ({ value: { CLAUDE_PID: '42', CLAUDE_PLUGIN_ROOT: 'C:\\project\\claude-code\\jarvis' } }))
   on('session.id', () => ({ value: 's1' }))
   on('session.cwd', () => ({ value: 'C:\\work' }))
@@ -96,7 +96,7 @@ test('a turn of a voice call is followed, but not read aloud', async ($, on) => 
   await $.session.state({ status: 'busy' })
   await $.turn.complete({ answer: 'Jarvis.', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' })
   expect(types()).toEqual(['turn', 'status', 'done'])
-  expect(posts[0]?.body).toEqual({ session: 's1', process: 42, type: 'turn', jobs: 1, folder: 'C:\\work' })
+  expect(posts[0]?.body).toEqual({ session: 's1', process: 42, type: 'turn', jobs: 1, folder: 'C:\\work', isKept: false })
 
   // The next one is asked about again, as the call may be over by then.
   await $.turn.start({ text: 'and now', turnId: 't2' })
@@ -149,9 +149,15 @@ test('a background job that ended is taken off once', async ($, on) => {
   expect(posts.map(p => [p.body.type, p.body.jobs])).toEqual([['turn', 1], ['done', 1], ['turn', 2], ['done', 1], ['turn', 1], ['done', 0]])
 })
 
-for (const isRunning of [true, false])
-  test(`/jarvis starts a call${isRunning ? '' : ', and Jarvis too when it is closed'}`, async ($, on) => {
-    world(on, { isDictated: false, isRunning })
+for (const { isRunning, app } of [
+  { isRunning: true, app: 'C:\\project\\Jarvis.App.exe' },
+  { isRunning: false, app: 'C:\\project\\Jarvis.App.exe' },
+  { isRunning: false, app: 'C:\\project\\dist\\Jarvis.App.exe' },
+  { isRunning: false, app: 'C:\\local\\Programs\\Jarvis\\Jarvis.App.exe' },
+])
+  test(`/jarvis starts a call${isRunning ? '' : `, and ${app} when it is closed`}`, async ($, on) => {
+    on('fs.exists', (_, e) => ({ value: e.path === app }))
+    const { posts } = world(on, { isDictated: false, isRunning })
     const clock = mock.clock(on)
     const commands: string[] = []
     const started: (readonly string[])[] = []
@@ -174,12 +180,45 @@ for (const isRunning of [true, false])
     await $.session.start({ cwd: 'C:\\work', surface: 'terminal', isInteractive: true })
     await type('')
     expect(commands).toEqual(['/voice call'])
-    expect(started).toEqual(isRunning ? [] : [['explorer.exe', 'C:\\project\\dist\\Jarvis.App.exe']])
+    expect(started).toEqual(isRunning ? [] : [['explorer.exe', app]])
 
     await type(' Hangup ')
     expect(commands).toEqual(['/voice call', '/voice hangup'])
     expect(started.length).toBe(isRunning ? 0 : 1)
+
+    // The rings stay up for this session, also if Jarvis is restarted.
+    expect(posts.map(p => p.body.type)).toEqual(isRunning ? ['keep'] : [])
+    await $.turn.start({ text: 'hello', turnId: 't1' })
+    await clock.settle()
+    expect(posts.at(-1)?.body.isKept).toBe(isRunning ? true : undefined)
   })
+
+test('without the app, /jarvis still starts a call and says how to get it', async ($, on) => {
+  world(on, { isDictated: false, isRunning: false })
+  const clock = mock.clock(on)
+  const commands: string[] = []
+  const started: (readonly string[])[] = []
+  on('fs.exists', () => ({ value: false }))
+  on('command.run', (_, e) => {
+    commands.push(`/${e.command} ${e.args}`)
+    return { text: '' }
+  })
+  on('process.run', (_, e) => {
+    started.push(e.argv)
+    return { value: { exitCode: 1, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+  })
+  const type = (args: string) => $.command.run({ command: 'jarvis', args } as Parameters<Engine['command']['run']>[0])
+
+  expect((await type('')).text).toContain('/jarvis install')
+  await clock.advance(100)
+  expect(commands).toEqual(['/voice call'])
+  expect(started).toEqual([])
+
+  expect((await type('install')).text).toContain('Jarvis-Setup.exe')
+  await clock.advance(100)
+  expect(started).toEqual([['explorer.exe', 'https://github.com/tpk-ror/jarvis/releases/latest/download/Jarvis-Setup.exe']])
+  expect(commands.length).toBe(1) // Installing does not start a call.
+})
 
 test('a subagent is never read aloud', async ($, on) => {
   const { types } = world(on, { isDictated: true })

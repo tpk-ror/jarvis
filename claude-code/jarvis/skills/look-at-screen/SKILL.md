@@ -9,10 +9,10 @@ The picture can hold private things, such as messages, passwords or other people
 looking at it sends it to Claude's servers as part of this conversation. So take one only when the
 user's own message asks you to look, take a new one for each such request, and never on a timer.
 
-1. Run the script next to this file with PowerShell 7. It takes the monitor the mouse pointer is
+1. Run the script next to this file. It takes the monitor the mouse pointer is
    on and prints the path of the picture:
 
-       pwsh -NoProfile -File "${CLAUDE_PLUGIN_ROOT}/skills/look-at-screen/capture.ps1"
+       powershell -NoProfile -ExecutionPolicy Bypass -File "${CLAUDE_PLUGIN_ROOT}/skills/look-at-screen/capture.ps1"
 
    Add `-All` if the user means every monitor, or if what they describe is not in the first picture.
 2. Read the picture, then delete the file, whether or not you could use it.

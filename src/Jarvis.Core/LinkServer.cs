@@ -7,7 +7,7 @@ using System.Text.Json;
 namespace Jarvis.Core;
 
 /// <summary>Something the Claude Code add-on reports.</summary>
-/// <param name="Type">prompt, start, turn, jobs, status, text, done or end; look only asks for an answer.</param>
+/// <param name="Type">prompt, start, turn, jobs, status, text, done, end or keep; look only asks for an answer.</param>
 /// <param name="Session">The Claude Code session.</param>
 /// <param name="Process">The Claude Code process, to match it with its microphone use.</param>
 /// <param name="Status">For status: busy or waiting.</param>
@@ -15,14 +15,16 @@ namespace Jarvis.Core;
 /// <param name="IsAborted">For done: you interrupted the reply.</param>
 /// <param name="Jobs">For start, turn and jobs: how many things Claude is working on. For done: how many still run in the background.</param>
 /// <param name="Folder">For turn: where Claude Code is working.</param>
+/// <param name="IsKept">For turn: the rings were to stay up for this process, in case Jarvis was restarted since.</param>
 public sealed record LinkEvent(
     string Type, string Session, uint Process = 0, string? Status = null, string? Text = null, bool IsAborted = false,
-    int Jobs = 0, string? Folder = null);
+    int Jobs = 0, string? Folder = null, bool IsKept = false);
 
-/// <param name="IsSpoken">For prompt: it was dictated. For turn: it is part of a voice call. Either way, report how it goes.</param>
+/// <param name="IsSpoken">For prompt: it was dictated. For turn: the rings follow it. Either way, report how it goes.</param>
 /// <param name="IsReadAloud">For prompt: the reply will be read aloud, so send its text too.</param>
 /// <param name="State">What the rings show, as an OverlayState.</param>
-public sealed record LinkReply(bool IsSpoken = false, bool IsReadAloud = false, string? State = null);
+/// <param name="IsKept">For turn: the rings stay up for this process until it closes.</param>
+public sealed record LinkReply(bool IsSpoken = false, bool IsReadAloud = false, string? State = null, bool IsKept = false);
 
 /// <summary>
 /// Where the Claude Code add-on reaches Jarvis. It listens on this PC only, and every request

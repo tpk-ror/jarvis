@@ -9,16 +9,25 @@ public static class StartWithWindows
 
     public static bool IsOn
     {
+        get => Program is not null;
+        set => Use(value ? Environment.ProcessPath : null);
+    }
+
+    /// <summary>The program that starts with Windows, or null.</summary>
+    public static string? Program
+    {
         get
         {
             using RegistryKey? key = Registry.CurrentUser.OpenSubKey(RunKey);
-            return key?.GetValue(Name) is string;
+            return (key?.GetValue(Name) as string)?.Trim('"');
         }
-        set
-        {
-            using RegistryKey key = Registry.CurrentUser.CreateSubKey(RunKey);
-            if (value) key.SetValue(Name, $"\"{Environment.ProcessPath}\"");
-            else key.DeleteValue(Name, throwOnMissingValue: false);
-        }
+    }
+
+    /// <summary>Starts this program with Windows, or none with null.</summary>
+    public static void Use(string? program)
+    {
+        using RegistryKey key = Registry.CurrentUser.CreateSubKey(RunKey);
+        if (program is null) key.DeleteValue(Name, throwOnMissingValue: false);
+        else key.SetValue(Name, $"\"{program}\"");
     }
 }

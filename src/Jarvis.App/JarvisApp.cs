@@ -34,6 +34,7 @@ public sealed class JarvisApp : System.Windows.Application
     private bool _isInCall;
     private uint _caller; // The Claude Code process in a call, or 0.
     private double _openingUntil; // While a call is being opened, the rings already show.
+    private EventWaitHandle _quit = null!; // The setup program sets it.
     private bool? _manual; // Set by the shortcut; cleared when a call or dictation starts or ends.
 
     public OverlayWindow Overlay { get; private set; } = null!;
@@ -93,6 +94,8 @@ public sealed class JarvisApp : System.Windows.Application
                 Update();
             });
         };
+        _quit = new EventWaitHandle(false, EventResetMode.AutoReset, Installer.QuitSignal);
+        ThreadPool.RegisterWaitForSingleObject(_quit, (_, _) => Dispatcher.BeginInvoke(Shutdown), null, Timeout.Infinite, executeOnlyOnce: true);
         _monitor.Start();
         _link = new LinkServer(Path.Combine(DataFolder, "link.json"), OnLink);
         LoadVoice();
@@ -125,17 +128,50 @@ public sealed class JarvisApp : System.Windows.Application
     {
         if (_caller != 0) ClaudeWindow.BringForward(_caller);
         if (_isInCall || Now < _openingUntil) return;
-        string folder = Directory.Exists(_settings.CallFolder) ? _settings.CallFolder : FindRoot();
+        if (!OpenClaude("/voice call")) return;
+        _openingUntil = Now + 20;
+        Update();
+    }
+
+    private string Folder => Directory.Exists(_settings.CallFolder) ? _settings.CallFolder
+        : Installer.IsInstalled ? Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)
+        : FindRoot();
+
+    private async Task ConnectAsync()
+    {
+        string? problem = await Task.Run(Installer.ConnectToClaude);
+        _tray.ShowBalloonTip(8000, problem is null ? "Jarvis is connected to Claude Code" : "Jarvis is not connected",
+            problem ?? "Type /jarvis in Claude Code to start a call. Windows that are open already need /reload-plugins once.",
+            problem is null ? Forms.ToolTipIcon.Info : Forms.ToolTipIcon.Warning);
+    }
+
+    /// <summary>Opens Claude Code in a new window, and returns whether that worked.</summary>
+    private bool OpenClaude(string? command = null)
+    {
         try
         {
-            using Process claude = ClaudeWindow.Start(folder, "/voice call");
-            _openingUntil = Now + 20;
+            using Process claude = ClaudeWindow.Start(Folder, command);
+            _terminal.Keep((uint)claude.Id);
+            _manual = null;
             Update();
+            return true;
         }
         catch (Win32Exception)
         {
             _tray.ShowBalloonTip(8000, "Jarvis could not open Claude", "Check that Claude Code is installed.", Forms.ToolTipIcon.Warning);
+            return false;
         }
+    }
+
+    private void OpenClaudeElsewhere()
+    {
+        using var choice = new Forms.FolderBrowserDialog
+        {
+            Description = "Where should Claude work?", UseDescriptionForTitle = true, InitialDirectory = Folder,
+        };
+        if (choice.ShowDialog() != Forms.DialogResult.OK) return;
+        RememberFolder(choice.SelectedPath);
+        OpenClaude();
     }
 
     private void ToggleMute()
@@ -208,9 +244,16 @@ public sealed class JarvisApp : System.Windows.Application
             case "text" when e.Text is not null:
                 _reply.Add(e.Session, e.Text);
                 break;
-            case "turn" when _terminal.Turn(e.Session, e.Process, e.Jobs):
+            case "keep":
+                _terminal.Keep(e.Process);
+                Dispatcher.BeginInvoke(() => _manual = null);
+                break;
+            case "turn":
+                if (e.IsKept) _terminal.Keep(e.Process);
+                if (!_terminal.Turn(e.Session, e.Process, e.Jobs)) break;
                 Dispatcher.BeginInvoke(() => RememberFolder(e.Folder));
-                reply = new LinkReply(IsSpoken: true); // Followed, but not read: the call speaks for itself.
+                // Followed, but not read: a call speaks for itself, and typed prompts are answered in writing.
+                reply = new LinkReply(IsSpoken: true, IsKept: _terminal.IsKept(e.Process));
                 break;
             case "start":
                 _terminal.Start(e.Session);
@@ -289,11 +332,8 @@ public sealed class JarvisApp : System.Windows.Application
         var voice = new Forms.ToolStripMenuItem("Voice");
         voice.DropDownItems.Add(""); // Something to open; the list is filled in each time.
         voice.DropDownOpening += (_, _) => FillVoices(voice.DropDownItems);
-        if (!_engine.IsInstalled)
-        {
-            aloud.Enabled = voice.Enabled = false;
-            aloud.Text += " (run scripts/setup-voice.ps1 first)";
-        }
+        var setUpVoice = new Forms.ToolStripMenuItem("Set up reading aloud…", null, (_, _) => Installer.SetUpVoice(FindRoot()));
+        var connect = new Forms.ToolStripMenuItem("Connect to Claude Code", null, (_, _) => _ = ConnectAsync()) { Visible = Installer.IsInstalled };
         var talk = new Forms.ToolStripMenuItem("Talk to Claude", null, (_, _) => Talk());
         var mute = new Forms.ToolStripMenuItem("Mute", null, (_, _) => ToggleMute());
         var show = new Forms.ToolStripMenuItem("Show or hide the rings now", null, (_, _) => ToggleByHand());
@@ -306,17 +346,27 @@ public sealed class JarvisApp : System.Windows.Application
             mute.Text = "Mute" + Keys(HotKeyAction.Mute);
             show.Text = "Show or hide the rings now" + Keys(HotKeyAction.Show);
             (mute.Enabled, mute.Checked) = (_isInCall, _monitor.IsMuted);
+            // The voice can be set up while Jarvis is running.
+            aloud.Visible = voice.Visible = _engine.IsInstalled;
+            aloud.Checked = IsReadAloud;
+            setUpVoice.Visible = !_engine.IsInstalled && Installer.CanReadAloud;
         };
+        var open = new Forms.ToolStripMenuItem("New Claude session", null, (_, _) => OpenClaude());
+        menu.Opening += (_, _) => open.ToolTipText = $"Opens in {Folder}";
         menu.Items.AddRange([
+            open, new Forms.ToolStripMenuItem("New Claude session in…", null, (_, _) => OpenClaudeElsewhere()),
+            new Forms.ToolStripSeparator(),
             talk, mute, show,
             new Forms.ToolStripSeparator(),
-            overlay, aloud, voice,
+            overlay, aloud, voice, setUpVoice,
             new Forms.ToolStripSeparator(),
-            move, new Forms.ToolStripMenuItem("Shortcuts…", null, (_, _) => ChooseShortcuts()), demo, startup,
+            move, new Forms.ToolStripMenuItem("Shortcuts…", null, (_, _) => ChooseShortcuts()), connect, demo, startup,
             new Forms.ToolStripSeparator(),
             new Forms.ToolStripMenuItem("Quit", null, (_, _) => Shutdown()),
         ]);
-        return new Forms.NotifyIcon { Icon = TrayIcon.Create(), Text = "Jarvis", ContextMenuStrip = menu, Visible = true };
+        var icon = new Forms.NotifyIcon { Icon = TrayIcon.Create(), Text = "Jarvis", ContextMenuStrip = menu, Visible = true };
+        icon.DoubleClick += (_, _) => OpenClaude();
+        return icon;
     }
 
     private void FillVoices(Forms.ToolStripItemCollection items)

@@ -182,4 +182,44 @@ public class TerminalVoiceTests
         _voice.SetCalling(0);
         Assert.Equal(0, _voice.Jobs);
     }
+
+    [Fact]
+    public void A_kept_terminal_keeps_the_rings_up_until_it_closes()
+    {
+        _voice.Keep(Terminal);
+        _now += 3600;
+        Assert.Equal((true, Activity.None), _voice.Look());
+
+        // Typed prompts are followed there, but not read aloud.
+        Assert.False(_voice.Prompt("a", Terminal));
+        Assert.True(_voice.Turn("a", Terminal));
+        Assert.Equal((true, Activity.Thinking), _voice.Look());
+        _voice.Finish("a");
+        _now += 3600;
+        Assert.Equal((true, Activity.None), _voice.Look());
+
+        _isRunning = false;
+        _now += 2;
+        Assert.False(_voice.Look().IsShown);
+        Assert.False(_voice.IsKept(Terminal));
+    }
+
+    [Fact]
+    public void Hanging_up_in_a_kept_terminal_goes_on_following_it()
+    {
+        _voice.Keep(Terminal);
+        _voice.SetCalling(Terminal);
+        _voice.Turn("a", Terminal);
+        _voice.SetCalling(0);
+        Assert.Equal((true, Activity.Thinking), _voice.Look());
+    }
+
+    [Fact]
+    public void Keeping_one_terminal_does_not_follow_another()
+    {
+        _voice.Keep(Terminal);
+        Assert.False(_voice.Turn("b", OtherTerminal));
+        _voice.Keep(0);
+        Assert.False(_voice.Turn("b", 0));
+    }
 }

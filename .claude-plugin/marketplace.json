@@ -1,0 +1,6 @@
+{
+  "name": "jarvis",
+  "description": "Glowing rings and a voice for Claude Code on Windows.",
+  "owner": { "name": "tpk-ror" },
+  "plugins": [{ "name": "jarvis", "source": "./claude-code/jarvis" }]
+}

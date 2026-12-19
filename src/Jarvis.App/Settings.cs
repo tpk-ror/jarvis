@@ -22,7 +22,7 @@ public sealed class Settings
     public string TalkKeys { get; set; } = "Ctrl+Alt+T";
     public string MuteKeys { get; set; } = "Ctrl+Alt+M";
 
-    /// <summary>Where the last call in a terminal took place, and the next one starts; null before the first.</summary>
+    /// <summary>Where you last called Claude in a terminal, or chose to work; new windows open there. Null before either.</summary>
     public string? CallFolder { get; set; }
 
     /// <summary>Window position across all monitors; null until it is first moved.</summary>

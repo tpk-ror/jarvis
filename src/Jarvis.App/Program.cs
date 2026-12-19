@@ -12,6 +12,9 @@ namespace Jarvis.App;
 /// Jarvis.App --silent               speak at no volume, for testing
 /// Jarvis.App --measure file secs    run the demo, write frame timings, quit
 /// Jarvis.App --snapshot folder      save a picture of each state, quit
+/// Jarvis.App --icon file            save the program's icon, quit
+/// Jarvis.App --uninstall [--quiet]  remove an installed Jarvis
+/// Jarvis-Setup [--quiet]            install it; see scripts/make-installer.ps1
 /// </summary>
 public static class Program
 {
@@ -23,6 +26,15 @@ public static class Program
             SaveSnapshots(folder);
             return 0;
         }
+        if (args is ["--icon", var icon])
+        {
+            using FileStream picture = File.Create(icon);
+            TrayIcon.Write(picture, 16, 24, 32, 48, 64, 256);
+            return 0;
+        }
+        bool isQuiet = args.Contains("--quiet");
+        if (args.Contains("--uninstall")) return SetupWindow.Remove(isQuiet);
+        if (Installer.IsSetup) return SetupWindow.Install(isQuiet);
 
         using var single = new Mutex(true, @"Local\Jarvis.App", out bool isFirst);
         if (!isFirst) return 1;

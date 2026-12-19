@@ -7,7 +7,8 @@ public enum Activity { None, Thinking, Waiting }
 /// Follows one spoken exchange in a terminal: you dictate, Claude works, the reply is read.
 /// Typed prompts are left alone, so the rings and the voice only answer when spoken to.
 /// During a voice call every turn in that terminal is followed, and none is read: the call
-/// has a voice of its own.
+/// has a voice of its own. A Claude Code that was opened through Jarvis is kept: the rings stay
+/// up, and follow its turns, until it closes.
 /// Safe to use from several threads.
 /// </summary>
 /// <param name="clock">Monotonic seconds.</param>
@@ -25,6 +26,7 @@ public sealed class TerminalVoice(Func<double> clock, Func<uint, bool> isRunning
 
     private readonly Lock _gate = new();
     private readonly Dictionary<uint, double> _heard = [];
+    private readonly HashSet<uint> _kept = [];
     private uint _dictating, _calling, _process;
     private string? _session;
     private Activity _activity;
@@ -60,13 +62,26 @@ public sealed class TerminalVoice(Func<double> clock, Func<uint, bool> isRunning
         }
     }
 
-    /// <summary>A turn began. Returns whether it is part of a voice call, so it should be followed.</summary>
+    /// <summary>Keeps the rings up for a Claude Code process until it closes.</summary>
+    public void Keep(uint process)
+    {
+        lock (_gate)
+            if (process != 0) _kept.Add(process);
+    }
+
+    public bool IsKept(uint process)
+    {
+        lock (_gate) return _kept.Contains(process);
+    }
+
+    /// <summary>A turn began. Returns whether it is in a voice call or a kept process, so it should be followed.</summary>
     public bool Turn(string session, uint process, int jobs = 1)
     {
         lock (_gate)
         {
-            if (process == 0 || process != _calling) return false;
-            Follow(session, process, isFromCall: true, Math.Max(1, jobs));
+            bool isKept = _kept.Contains(process);
+            if (process == 0 || (process != _calling && !isKept)) return false;
+            Follow(session, process, isFromCall: !isKept, Math.Max(1, jobs));
             return true;
         }
     }
@@ -145,13 +160,14 @@ public sealed class TerminalVoice(Func<double> clock, Func<uint, bool> isRunning
             if (_dictating != 0) return (true, Activity.None);
 
             // A terminal that was closed mid-turn never says it finished.
-            if (_session is not null && now >= _nextCheck)
+            if (now >= _nextCheck)
             {
                 _nextCheck = now + 1;
-                if (!isRunning(_process)) _session = null;
+                _kept.RemoveWhere(process => !isRunning(process));
+                if (_session is not null && !isRunning(_process)) _session = null;
             }
             if (_session is not null && !_isDone) return (true, _activity);
-            return (_isSpeaking || now < _hideAt || now < _waitUntil, Activity.None);
+            return (_kept.Count > 0 || _isSpeaking || now < _hideAt || now < _waitUntil, Activity.None);
         }
     }
 }

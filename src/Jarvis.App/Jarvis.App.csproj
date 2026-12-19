@@ -5,9 +5,21 @@
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>jarvis.ico</ApplicationIcon>
     <!-- WPF draws the window, so its DPI setting belongs in the manifest. -->
     <NoWarn>$(NoWarn);WFO0003;WFAC010</NoWarn>
   </PropertyGroup>
+  <!-- The setup program: one file, with the rest of Jarvis packed inside. See scripts/make-installer.ps1. -->
+  <PropertyGroup Condition="'$(Payload)' != ''">
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <DebugType>none</DebugType>
+    <IntermediateOutputPath>obj\Installer\</IntermediateOutputPath>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(Payload)' != ''">
+    <EmbeddedResource Include="$(Payload)" LogicalName="payload.zip" />
+  </ItemGroup>
   <ItemGroup>
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />

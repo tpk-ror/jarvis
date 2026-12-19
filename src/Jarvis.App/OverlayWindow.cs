@@ -18,6 +18,9 @@ namespace Jarvis.App;
 public sealed class OverlayWindow : Window
 {
     private const double FrameSeconds = 1 / 60.0;
+
+    /// <summary>With nothing going on, the rings turn slowly enough for fewer frames, which saves most of the work.</summary>
+    private const double RestingFrameSeconds = 1 / 15.0, RestsAfter = 3;
     private const double EdgeGap = 24;
 
     /// <summary>How long to hold the button to move the rings, and how long a press may be before that shows.</summary>
@@ -33,7 +36,7 @@ public sealed class OverlayWindow : Window
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private OverlayFrame _frame;
     private volatile OverlayState _state;
-    private double _lastFrame, _interval, _due;
+    private double _lastFrame, _interval, _due, _busyAt;
     private TimeSpan _lastRefresh;
     private bool _isRunning, _isMovable;
     private bool? _isClickThrough, _isMuted;
@@ -95,7 +98,7 @@ public sealed class OverlayWindow : Window
         // keeps one early refresh from costing a whole frame.
         double now = _clock.Elapsed.TotalSeconds;
         if (now < _due - 0.004) return;
-        _due = Math.Max(_due + FrameSeconds, now);
+        _due = Math.Max(_due + (now - _busyAt > RestsAfter ? RestingFrameSeconds : FrameSeconds), now);
         _interval = now - _lastFrame;
         _lastFrame = now;
 
@@ -136,6 +139,8 @@ public sealed class OverlayWindow : Window
             // The mouse button is still down, so moving can begin without letting go.
             if (_isMovable && GetWindowRect(Handle, out Box place) && GetCursorPos(out Pixel grabbed)) _drag = (BoxEdge.None, place, grabbed);
         }
+        if (_frame.State != OverlayState.Quiet || _frame.Jobs > 0 || _isMovable || away < 1 || _pressed is not null)
+            _busyAt = _clock.Elapsed.TotalSeconds;
         _button.Update(isUp && away < 1, isUp && !_isMovable ? _isMuted : null,
             Math.Max(0, (held - ClickSeconds) / (HoldSeconds - ClickSeconds)), AnimationStep);
     }

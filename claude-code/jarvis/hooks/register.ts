@@ -2,9 +2,9 @@ import type { EngineInterface, Register, TurnStepResult } from 'claude-code'
 
 /** What Jarvis is told. It matches LinkEvent in Jarvis's LinkServer.cs. */
 type Report =
-  | { type: 'prompt' | 'look' }
+  | { type: 'prompt' | 'look' | 'keep' }
   | { type: 'start' | 'jobs'; jobs: number }
-  | { type: 'turn'; jobs: number; folder: string }
+  | { type: 'turn'; jobs: number; folder: string; isKept: boolean }
   | { type: 'status'; status: 'busy' | 'waiting' }
   | { type: 'text'; text: string }
   | { type: 'done'; isAborted: boolean; jobs: number }
@@ -13,8 +13,11 @@ type Report =
 /** Sent to Claude beside a dictated prompt, so the reply suits being heard. */
 export const SPOKEN_REPLY = `The person dictated this prompt, and the text of your reply is read aloud to them as it streams. Write it to be heard: a few short, plain, conversational sentences with the answer first. Leave out tables, code, headings, lists, file paths and links unless they ask for them; when details matter, say where they are or offer them. Before a tool call that may take a while, say in a few words what you are doing.`
 
+const SETUP = 'https://github.com/tpk-ror/jarvis/releases/latest/download/Jarvis-Setup.exe'
+
 let process = 0
 let isSpoken = false // The turn under way answers a dictated prompt or is part of a voice call.
+let isKept = false // The rings stay up until this Claude Code closes.
 let isReadAloud = false // Jarvis will read that answer aloud.
 let dictated: string | undefined // A dictated prompt whose own turn has not started yet.
 let unsent = '' // Reply text waiting its turn in the queue.
@@ -30,7 +33,7 @@ const background = () => running.size + started
 const jobs = () => Math.max(requests, tools) + background()
 
 /** Reports to Jarvis. Its answer says whether a prompt or turn was spoken, and if the reply will be read aloud. */
-async function tell($: EngineInterface, report: Report): Promise<{ isSpoken?: boolean; isReadAloud?: boolean; state?: string }> {
+async function tell($: EngineInterface, report: Report): Promise<{ isSpoken?: boolean; isReadAloud?: boolean; isKept?: boolean; state?: string }> {
   try {
     const folder = await $.env.get('APPDATA')
     if (folder === undefined) return {}
@@ -48,19 +51,30 @@ async function tell($: EngineInterface, report: Report): Promise<{ isSpoken?: bo
   }
 }
 
-/** Starts Jarvis if it is not running. Without it a call works too, but shows no rings. */
-async function open($: EngineInterface): Promise<void> {
-  if ((await tell($, { type: 'look' })).state !== undefined) return
+/**
+ * Puts the rings up for as long as this Claude Code runs, and starts Jarvis for that if needed.
+ * Returns false if the app is not on this PC; a call works without it, but shows no rings.
+ */
+async function open($: EngineInterface): Promise<boolean> {
+  isKept = true
+  if ((await tell($, { type: 'keep' })).state !== undefined) return true
   try {
-    const root = (await $.process.hookEnv()).CLAUDE_PLUGIN_ROOT
-    if (root === undefined) return
-    // The add-on is in claude-code/jarvis of the project, and the app in dist.
-    const project = root.split(/[\\/]+/).filter(part => part !== '').slice(0, -2).join('\\')
-    // Explorer starts it as a double click would, apart from this session.
-    await $.process.run(['explorer.exe', `${project}\\dist\\Jarvis.App.exe`])
+    // The add-on is in claude-code/jarvis beside the installed app, or beside dist in the source.
+    // One installed from GitHub is elsewhere, so look where the setup program puts the app too.
+    const root = (await $.process.hookEnv()).CLAUDE_PLUGIN_ROOT ?? ''
+    const home = root.split(/[\\/]+/).filter(part => part !== '').slice(0, -2).join('\\')
+    const programs = `${await $.env.get('LOCALAPPDATA')}\\Programs`
+    for (const app of [`${home}\\Jarvis.App.exe`, `${home}\\dist\\Jarvis.App.exe`, `${programs}\\Jarvis\\Jarvis.App.exe`]) {
+      if (!(await $.fs.exists(app))) continue
+      // Explorer starts it as a double click would, apart from this session.
+      await $.process.run(['explorer.exe', app])
+      void $.clock.after(3000, () => tell($, { type: 'keep' })) // Once it has started.
+      return true
+    }
   } catch {
-    // It has not been built, or cannot start here.
+    // It cannot start here.
   }
+  return false
 }
 
 /** Reports in order, without holding Claude up. */
@@ -105,15 +119,22 @@ export const register: Register = on => {
     await $.command.register({
       name: 'jarvis',
       description: 'Talk to Claude: start a voice call, with the rings',
-      argumentHint: '[hangup]',
+      argumentHint: '[install | hangup]',
       isTerminalOnly: true,
     })
     return next(e)
   })
 
   on('command.run', { command: 'jarvis' }, async ($, e) => {
-    const isLeaving = e.args.trim().toLowerCase() === 'hangup'
-    if (!isLeaving) await open($)
+    const wish = e.args.trim().toLowerCase()
+    const isWindows = (await $.env.get('APPDATA')) !== undefined
+    if (wish === 'install') {
+      if (!isWindows) return { text: 'The Jarvis app runs on Windows only. /jarvis starts a call here too, without the rings.' }
+      await $.process.run(['explorer.exe', SETUP]) // Opens the browser, with its usual checks.
+      return { text: 'Your browser is fetching Jarvis-Setup.exe. Open it and press Install, then type /jarvis.' }
+    }
+    const isLeaving = wish === 'hangup'
+    const hasRings = isLeaving || !isWindows || (await open($))
     // One command cannot run another, so /voice follows once this one is over.
     void $.clock.after(50, async () => {
       try {
@@ -122,7 +143,7 @@ export const register: Register = on => {
         $.ui.toast(`/voice did not start: ${error}`)
       }
     })
-    return {}
+    return hasRings ? {} : { text: 'Starting the call. To see the rings as well, get the Jarvis app with /jarvis install.' }
   })
 
   on('prompt.submit', async ($, e, next) => {
@@ -159,7 +180,9 @@ export const register: Register = on => {
       // which terminal is in a call. Ask without holding the turn up.
       queue = queue.then(async () => {
         told = jobs()
-        if ((await tell($, { type: 'turn', jobs: told, folder: await $.session.cwd() })).isSpoken) [isSpoken, isReadAloud] = [true, false]
+        const answer = await tell($, { type: 'turn', jobs: told, folder: await $.session.cwd(), isKept })
+        if (answer.isKept) isKept = true // Jarvis opened this session itself.
+        if (answer.isSpoken) [isSpoken, isReadAloud] = [true, false]
       })
     }
     return next(e)
