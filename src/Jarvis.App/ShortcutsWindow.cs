@@ -12,6 +12,7 @@ public sealed class ShortcutsWindow : Window
     [
         (HotKeyAction.Talk, "Talk to Claude"),
         (HotKeyAction.Mute, "Mute or unmute on a call"),
+        (HotKeyAction.Hold, "Hold to talk on a call, muted otherwise"),
         (HotKeyAction.Show, "Show or hide the rings"),
     ];
 

@@ -31,10 +31,13 @@ public sealed class JarvisApp : System.Windows.Application
     private readonly Stopwatch _demoClock = new();
     private readonly DispatcherTimer _demoTimer = new() { Interval = TimeSpan.FromMilliseconds(200) };
     private readonly DispatcherTimer _alertTimer = new() { Interval = TimeSpan.FromSeconds(1.5) }; // Time to answer at once, and not be told.
+    private readonly DispatcherTimer _holdTimer = new() { Interval = TimeSpan.FromMilliseconds(30) }; // Looks whether the keys are still down.
+    private Shortcut _heldKeys; // What is held down to talk.
     private Forms.NotifyIcon _tray = null!;
     private Action? _noticeClicked; // What a click on the notice shown last does.
     private HotKeys _hotKeys = null!;
     private ShortcutsWindow? _shortcuts;
+    private VisualizationWindow? _visualization;
     private bool _isInCall;
     private uint _caller; // The Claude Code process in a call, or 0.
     private double _openingUntil; // While a call is being opened, the rings already show.
@@ -63,12 +66,14 @@ public sealed class JarvisApp : System.Windows.Application
         };
         Overlay = new OverlayWindow(_settings, Source);
         Overlay.MuteClicked += ToggleMute;
+        Overlay.AnswerClicked += GoToAnswer;
         _hotKeys = new HotKeys(action =>
         {
             switch (action)
             {
                 case HotKeyAction.Talk: Talk(); break;
                 case HotKeyAction.Mute: ToggleMute(); break;
+                case HotKeyAction.Hold: HoldToTalk(); break;
                 default: ToggleByHand(); break;
             }
         });
@@ -108,6 +113,13 @@ public sealed class JarvisApp : System.Windows.Application
         {
             _alertTimer.Stop();
             if (_settings.IsAlertOn && _terminal.Waiting is var process and not 0) Alert(process);
+        };
+        _holdTimer.Tick += (_, _) =>
+        {
+            if (_isInCall && HotKeys.IsDown(_heldKeys)) return;
+            _holdTimer.Stop();
+            if (_isInCall) _monitor.IsMuted = true;
+            Update();
         };
         if (StartInDemo) SetDemo(true);
         base.OnStartup(e);
@@ -205,6 +217,22 @@ public sealed class JarvisApp : System.Windows.Application
         Update();
     }
 
+    /// <summary>Lets the call hear you for as long as the shortcut is held down, and mutes it when you let go.</summary>
+    private void HoldToTalk()
+    {
+        if (!_isInCall || _hotKeys[HotKeyAction.Hold] is not { } keys) return;
+        _heldKeys = keys;
+        _monitor.IsMuted = false;
+        _holdTimer.Start();
+        Update();
+    }
+
+    /// <summary>Brings the window forward where Claude waits for your answer.</summary>
+    private void GoToAnswer()
+    {
+        if (_terminal.Waiting is var process and not 0) ClaudeWindow.BringForward(process);
+    }
+
     private void ChooseShortcuts()
     {
         if (_shortcuts is null)
@@ -214,6 +242,17 @@ public sealed class JarvisApp : System.Windows.Application
             _shortcuts.Show();
         }
         _shortcuts.Activate();
+    }
+
+    private void ChooseVisualization()
+    {
+        if (_visualization is null)
+        {
+            _visualization = new VisualizationWindow(_settings, Overlay.ApplyVisual);
+            _visualization.Closed += (_, _) => _visualization = null;
+            _visualization.Show();
+        }
+        _visualization.Activate();
     }
 
     private void RememberFolder(string? folder)
@@ -262,11 +301,12 @@ public sealed class JarvisApp : System.Windows.Application
         _settings.Save();
         LoadVoice();
         if (IsReadAloud) _reply.Say("This is how I sound.");
+        if (_isInCall) Notify("The call keeps its own voice", $"{name} will read the replies to dictated prompts aloud.", Forms.ToolTipIcon.Info);
     }
 
     private void AddVoice()
     {
-        var window = new AddVoiceWindow(_voices);
+        var window = new AddVoiceWindow(_voices, _isInCall);
         if (window.ShowDialog() == true && window.Added is { } voice) ChooseVoice(voice.Name);
     }
 
@@ -411,6 +451,7 @@ public sealed class JarvisApp : System.Windows.Application
             talk, mute, show,
             new Forms.ToolStripSeparator(),
             overlay, alert, aloud, voice, setUpVoice,
+            new Forms.ToolStripMenuItem("Visualization…", null, (_, _) => ChooseVisualization()),
             new Forms.ToolStripSeparator(),
             move, new Forms.ToolStripMenuItem("Shortcuts…", null, (_, _) => ChooseShortcuts()), connect, demo, startup,
             new Forms.ToolStripSeparator(),

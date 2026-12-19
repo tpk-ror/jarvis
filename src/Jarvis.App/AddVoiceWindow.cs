@@ -40,9 +40,13 @@ public sealed class AddVoiceWindow : Window
     /// <summary>The voice that was added, once the window closes.</summary>
     public Voice? Added { get; private set; }
 
-    public AddVoiceWindow(VoiceLibrary library)
+    /// <param name="library">Where the voice is kept.</param>
+    /// <param name="isInCall">You are on a call with Claude now.</param>
+    public AddVoiceWindow(VoiceLibrary library, bool isInCall)
     {
         _library = library;
+        // A call makes Windows hand out a quieter and duller sound, and Claude answers what you read.
+        if (isInCall) _status.Text = "You are on a call with Claude. Hang up before you record: during a call the recording comes out quiet and dull, and the voice will not sound like you.";
         Title = "Add a voice";
         Width = 560;
         SizeToContent = SizeToContent.Height;

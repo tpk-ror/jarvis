@@ -81,10 +81,16 @@ public static class Program
     private static string Describe(string name, List<double> sorted) => string.Create(CultureInfo.InvariantCulture,
         $"{name}: n={sorted.Count} mean={sorted.Average():0.00} p50={sorted[sorted.Count / 2]:0.00} p95={sorted[(int)(sorted.Count * 0.95)]:0.00} p99={sorted[(int)(sorted.Count * 0.99)]:0.00} max={sorted[^1]:0.00} ms");
 
-    /// <summary>Draws each state on a dark and a light background, side by side in one picture.</summary>
+    /// <summary>Draws each state on a dark and a light background, side by side in one picture, for each style.</summary>
     private static void SaveSnapshots(string folder)
     {
         Directory.CreateDirectory(folder);
+        foreach (VisualStyle style in Enum.GetValues<VisualStyle>())
+            SaveSnapshot(style, Path.Combine(folder, style == VisualStyle.Reactor ? "states.png" : $"states-{style.ToString().ToLowerInvariant()}.png"));
+    }
+
+    private static void SaveSnapshot(VisualStyle style, string file)
+    {
         OverlayFrame[] frames =
         [
             new(OverlayState.Starting, 0.4, 0, 0),
@@ -105,7 +111,7 @@ public static class Program
 
         for (int i = 0; i < frames.Length; i++)
         {
-            using var renderer = new ReactorRenderer();
+            using IOverlayRenderer renderer = Visual.CreateRenderer(style);
             using var surface = SKSurface.Create(new SKImageInfo(size, size));
             for (int step = 0; step < 90; step++) renderer.Draw(surface.Canvas, size, frames[i], 1 / 60.0, isStill: false);
             using SKImage image = surface.Snapshot();
@@ -114,6 +120,6 @@ public static class Program
         }
         using SKImage all = sheet.Snapshot();
         using SKData png = all.Encode(SKEncodedImageFormat.Png, 100);
-        File.WriteAllBytes(Path.Combine(folder, "states.png"), png.ToArray());
+        File.WriteAllBytes(file, png.ToArray());
     }
 }

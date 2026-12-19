@@ -66,8 +66,11 @@ the sessions the rings follow. Turn it off with **Tell me when Claude needs an a
 | Show the rings in a panel in the terminal, or close it | type `/jarvis panel` | |
 | Choose what Claude calls you | say "call me Sam", or type `/jarvis name Sam` | |
 | Mute a call, and unmute it | Ctrl+Alt+M | Click the middle of the rings |
+| Talk on a call that is muted otherwise | Hold Ctrl+Alt+H | |
+| Go to the window where Claude needs your answer | | Click the middle of the red ring |
 | Move and resize the rings | | Hold the middle of the rings |
 | Show or hide the rings | Ctrl+Alt+J | Jarvis's menu in the tray |
+| Change how Jarvis looks | | **Visualization** in Jarvis's menu |
 
 Choose other shortcuts, or turn them off, under **Shortcuts** in the menu.
 
@@ -84,8 +87,17 @@ Choose other shortcuts, or turn them off, under **Shortcuts** in the menu.
 - **Muting** works on calls in a terminal and in the desktop app. Claude then hears silence, goes on
   working and can still talk to you; other programs still hear the microphone. The rings show
   "Muted" until you unmute or hang up.
+- **Holding to talk** is for a room with other voices in it. Claude hears you while you hold the
+  shortcut down, and the call is muted from the moment you let go. Ctrl+Alt+M ends that.
+- **When Claude needs your answer**, the button in the middle takes you to its window. While you
+  are muted it unmutes instead, as always.
 - **Moving and resizing** puts a box around the rings. Drag a corner or side to resize, drag the
   middle to move, then press **Done**.
+- **Visualization** opens a window where you choose how Jarvis looks. The style is either the
+  original rings, or a square dashboard where your voice, Claude's voice, thinking and each task
+  run as lines from left to right. You also choose the four colors, and set the bar length, the
+  speed, the glow and how dark the background is. A pretend call shows each choice at once, and
+  **Back to the original** undoes them all.
 - The button in the middle appears when the mouse is over the rings. Clicks anywhere else on them
   go to the window underneath.
 
@@ -198,7 +210,7 @@ Ideas for later are in the [backlog](BACKLOG.md).
     claude plugin test claude-code/jarvis            # the add-on
     pwsh scripts/check-overlay.ps1                  # the real window: click-through, focus, hotkey
     pwsh scripts/check-voice.ps1                    # a dictated exchange and a call, at no volume
-    dist\Jarvis.App.exe --snapshot shots             # a picture of every state
+    dist\Jarvis.App.exe --snapshot shots             # a picture of every state, in each style
     dist\Jarvis.App.exe --measure timing.txt 30      # frame rate
     dotnet run --project tools/ReadmePictures       # makes the pictures above again; needs ffmpeg
 

@@ -28,7 +28,8 @@ public sealed class OverlayWindow : Window
 
     private readonly Settings _settings;
     private readonly Func<Scene> _source;
-    private readonly ReactorRenderer _renderer = new();
+    private IOverlayRenderer _renderer;
+    private VisualStyle _style;
     private readonly OverlayDirector _director = new();
     private readonly SKElement _surface = new();
     private readonly CoreButton _button = new();
@@ -40,6 +41,7 @@ public sealed class OverlayWindow : Window
     private TimeSpan _lastRefresh;
     private bool _isRunning, _isMovable;
     private bool? _isClickThrough, _isMuted;
+    private bool _isAnswerWanted; // A click goes to the window where Claude waits.
     private double? _pressed; // When the button went down.
     private (BoxEdge Edge, Box Box, Pixel Mouse)? _drag; // What was grabbed, and where everything was then.
     private (BoxEdge Edge, Box Box)? _dragged; // Where the next frame should put the window.
@@ -59,6 +61,9 @@ public sealed class OverlayWindow : Window
     /// <summary>Raised when the button is clicked during a call.</summary>
     public event Action? MuteClicked;
 
+    /// <summary>Raised when the button is clicked while Claude waits for your answer.</summary>
+    public event Action? AnswerClicked;
+
     public OverlayWindow(Settings settings, Func<Scene> source)
     {
         (_settings, _source) = (settings, source);
@@ -74,6 +79,24 @@ public sealed class OverlayWindow : Window
         Content = new Grid { Children = { _surface, _button, _box } };
         _surface.PaintSurface += Paint;
         _box.Done += () => MoveDone?.Invoke();
+        _style = settings.Visual.GetStyle();
+        _renderer = Visual.CreateRenderer(_style);
+        ApplyVisual();
+    }
+
+    /// <summary>Takes the look from the settings again, after you changed it.</summary>
+    public void ApplyVisual()
+    {
+        VisualStyle style = _settings.Visual.GetStyle();
+        if (style != _style)
+        {
+            _renderer.Dispose();
+            (_style, _renderer) = (style, Visual.CreateRenderer(style));
+        }
+        Look look = _settings.Visual.ToLook();
+        _renderer.Look = look;
+        _button.SetColors(look);
+        if (_isRunning) _surface.InvalidateVisual();
     }
 
     /// <summary>Shows the overlay and keeps drawing until the source needs it no more and the rings fade.</summary>
@@ -125,6 +148,8 @@ public sealed class OverlayWindow : Window
     private void UpdateButton(in Scene scene)
     {
         _isMuted = scene.IsMuted;
+        // While muted the button stays the way back to being heard.
+        _isAnswerWanted = _frame.State == OverlayState.Waiting && _isMuted != true;
         bool isUp = scene.IsShown && !_isMovable && _frame.State is not (OverlayState.Hidden or OverlayState.Ending);
         double away = double.MaxValue; // From the middle, where 1 is the rim.
         if (isUp && GetCursorPos(out Pixel mouse) && GetWindowRect(Handle, out Box box))
@@ -141,7 +166,7 @@ public sealed class OverlayWindow : Window
         }
         if (_frame.State != OverlayState.Quiet || _frame.Jobs > 0 || _isMovable || away < 1 || _pressed is not null)
             _busyAt = _clock.Elapsed.TotalSeconds;
-        _button.Update(isUp && away < 1, isUp && !_isMovable ? _isMuted : null, OverlayWords.For(_frame, scene),
+        _button.Update(isUp && away < 1, isUp && !_isMovable ? _isMuted : null, isUp && _isAnswerWanted, OverlayWords.For(_frame, scene),
             Math.Max(0, (held - ClickSeconds) / (HoldSeconds - ClickSeconds)), AnimationStep);
     }
 
@@ -210,7 +235,9 @@ public sealed class OverlayWindow : Window
         base.OnMouseLeftButtonUp(e);
         bool isClick = _pressed is not null;
         ReleaseMouseCapture();
-        if (isClick && _isMuted is not null) MuteClicked?.Invoke();
+        if (!isClick) return;
+        if (_isAnswerWanted) AnswerClicked?.Invoke();
+        else if (_isMuted is not null) MuteClicked?.Invoke();
     }
 
     protected override void OnLostMouseCapture(MouseEventArgs e)

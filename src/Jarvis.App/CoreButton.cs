@@ -9,7 +9,8 @@ namespace Jarvis.App;
 /// <summary>
 /// The button in the middle of the rings, and the words under it. They appear when the mouse
 /// is over the rings: the words say what Claude is doing, a click mutes a call, and holding the
-/// button down moves and resizes. While muted it stays, so you can tell.
+/// button down moves and resizes. While muted it stays, so you can tell. While Claude waits for
+/// an answer, a click goes to its window instead.
 /// </summary>
 public sealed class CoreButton : Grid
 {
@@ -17,9 +18,9 @@ public sealed class CoreButton : Grid
     public const double Reach = 0.3;
 
     private const double SmallestWithHint = 230, FadeSeconds = 0.1, LabelGap = 8;
-    private const string Microphone = "\uE720", Move = "\uE7C2"; // In Windows' own icon font.
+    private const string Microphone = "\uE720", Move = "\uE7C2", GoTo = "\uE72A"; // In Windows' own icon font.
 
-    private static readonly SolidColorBrush Dark = Fill(225, 14, 20, 28), Cool = Fill(255, 64, 206, 255), Alert = Fill(255, 255, 98, 92), Soft = Fill(255, 176, 190, 204);
+    private static readonly SolidColorBrush Dark = Fill(225, 14, 20, 28), Soft = Fill(255, 176, 190, 204);
 
     private readonly Ellipse _back = new() { Fill = Dark, StrokeThickness = 2, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _icon = new()
@@ -27,11 +28,12 @@ public sealed class CoreButton : Grid
         FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), IsHitTestVisible = false,
         HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
     };
-    private readonly Line _slash = new() { Stroke = Alert, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, IsHitTestVisible = false };
+    private readonly Line _slash = new() { StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, IsHitTestVisible = false };
     private readonly Path _progress = new() { Stroke = Brushes.White, StrokeThickness = 4, IsHitTestVisible = false };
     private readonly TextBlock _words = new() { Foreground = Brushes.White, FontSize = 14, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center };
     private readonly TextBlock _hint = new() { Foreground = Soft, FontSize = 12, TextAlignment = TextAlignment.Center };
     private readonly Border _label;
+    private SolidColorBrush _cool = null!, _alert = null!;
     private double _opacity;
 
     public CoreButton()
@@ -46,14 +48,24 @@ public sealed class CoreButton : Grid
         Cursor = Cursors.Hand;
         Visibility = Visibility.Hidden; // Hidden, not collapsed, so that it keeps its size.
         SizeChanged += (_, e) => Arrange(e.NewSize.Width);
+        SetColors(Look.Original);
+    }
+
+    /// <summary>Takes the colors of the overlay around it.</summary>
+    public void SetColors(Look look)
+    {
+        _cool = Fill(255, look.You.Red, look.You.Green, look.You.Blue);
+        _alert = Fill(255, look.Waiting.Red, look.Waiting.Green, look.Waiting.Blue);
+        _slash.Stroke = _alert;
     }
 
     /// <param name="isOver">The mouse is over the rings.</param>
     /// <param name="isMuted">Whether the call is muted, or null outside a call.</param>
+    /// <param name="isAnswerWanted">A click goes to the window where Claude waits for your answer.</param>
     /// <param name="words">What the rings show.</param>
     /// <param name="held">0 to 1 through holding it down.</param>
     /// <param name="elapsed">Seconds since the last frame.</param>
-    public void Update(bool isOver, bool? isMuted, string words, double held, double elapsed)
+    public void Update(bool isOver, bool? isMuted, bool isAnswerWanted, string words, double held, double elapsed)
     {
         bool isWanted = isOver || isMuted == true || held > 0;
         _opacity += ((isWanted ? 1 : 0) - _opacity) * (1 - Math.Exp(-elapsed / FadeSeconds));
@@ -66,13 +78,14 @@ public sealed class CoreButton : Grid
 
         // Away from the rings only "Muted" stays. While the rest fades, it keeps saying what it said.
         bool isMutedOnly = isMuted == true && !isOver;
-        _icon.Text = isMuted is null ? Move : Microphone;
-        _icon.Foreground = isMuted == true ? Alert : Cool;
+        _icon.Text = isAnswerWanted ? GoTo : isMuted is null ? Move : Microphone;
+        _icon.Foreground = isMuted == true || isAnswerWanted ? _alert : _cool;
         _back.Stroke = _icon.Foreground;
         _slash.Visibility = isMuted == true ? Visibility.Visible : Visibility.Collapsed;
         _words.Text = held > 0 ? "Keep holding to move" : isMutedOnly ? "Muted" : words;
         _hint.Text = isMuted switch
         {
+            _ when isAnswerWanted => "Click to go to it, hold to move",
             true => "Click to unmute, hold to move",
             false => "Click to mute, hold to move",
             null => "Hold to move",

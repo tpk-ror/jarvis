@@ -20,10 +20,14 @@ public sealed class Settings
     public string Voice { get; set; } = "Butler";
     public double Size { get; set; } = 380;
 
+    /// <summary>How the overlay looks.</summary>
+    public Visual Visual { get; set; } = new();
+
     /// <summary>The shortcuts, as Shortcut writes them; empty when turned off.</summary>
     public string ShowKeys { get; set; } = "Ctrl+Alt+J";
     public string TalkKeys { get; set; } = "Ctrl+Alt+T";
     public string MuteKeys { get; set; } = "Ctrl+Alt+M";
+    public string HoldKeys { get; set; } = "Ctrl+Alt+H";
 
     /// <summary>Where you last called Claude in a terminal, or chose to work; new windows open there. Null before either.</summary>
     public string? CallFolder { get; set; }
@@ -36,6 +40,7 @@ public sealed class Settings
     {
         HotKeyAction.Talk => TalkKeys,
         HotKeyAction.Mute => MuteKeys,
+        HotKeyAction.Hold => HoldKeys,
         _ => ShowKeys,
     };
 
@@ -45,6 +50,7 @@ public sealed class Settings
         {
             case HotKeyAction.Talk: TalkKeys = keys; break;
             case HotKeyAction.Mute: MuteKeys = keys; break;
+            case HotKeyAction.Hold: HoldKeys = keys; break;
             default: ShowKeys = keys; break;
         }
     }
@@ -55,6 +61,7 @@ public sealed class Settings
         {
             var settings = JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath)) ?? new Settings();
             settings.Size = Math.Clamp(settings.Size, MinSize, MaxSize);
+            settings.Visual ??= new Visual();
             return settings;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
