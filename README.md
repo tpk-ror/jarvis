@@ -32,7 +32,7 @@ left running in the background. They stay while anyone talks, so you can see tha
 
 | | Shortcut | With the mouse |
 |---|---|---|
-| Open a new Claude session, without a call | | Double-click the tray icon, or use its menu |
+| Open a new Claude session and talk to it | | Double-click the tray icon, or use its menu |
 | Talk to Claude, or show the call you are in | Ctrl+Alt+T | Jarvis's menu in the tray |
 | Talk to Claude in the terminal you are in | type `/jarvis` | |
 | Show the rings in a panel in the terminal, or close it | type `/jarvis panel` | |
@@ -42,8 +42,9 @@ left running in the background. They stay while anyone talks, so you can see tha
 
 Choose other shortcuts, or turn them off, under **Shortcuts** in the menu.
 
-- **New sessions** open in the folder of your last call. **New Claude session in…** asks for another
-  folder first, which is then used from there on.
+- **New sessions** open in the folder of your last call and start a call. If you are in a call
+  already, the new one opens without; type `/jarvis` there once you have hung up. **New Claude
+  session in…** asks for another folder first, which is then used from there on.
 - **Talking** opens Claude Code in a new window, in that same folder, and starts a call.
 - **`/jarvis`** starts the call in the Claude Code session you type it in, and Jarvis too if it is
   not running. `/jarvis hangup` ends the call, and `/jarvis install` fetches the app.

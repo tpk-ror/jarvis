@@ -127,11 +127,10 @@ public sealed class JarvisApp : System.Windows.Application
     private void Talk()
     {
         if (_caller != 0) ClaudeWindow.BringForward(_caller);
-        if (_isInCall || Now < _openingUntil) return;
-        if (!OpenClaude("/voice call")) return;
-        _openingUntil = Now + 20;
-        Update();
+        if (!IsCalling) OpenClaude();
     }
+
+    private bool IsCalling => _isInCall || Now < _openingUntil;
 
     private string Folder => Directory.Exists(_settings.CallFolder) ? _settings.CallFolder
         : Installer.IsInstalled ? Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)
@@ -145,21 +144,21 @@ public sealed class JarvisApp : System.Windows.Application
             problem is null ? Forms.ToolTipIcon.Info : Forms.ToolTipIcon.Warning);
     }
 
-    /// <summary>Opens Claude Code in a new window, and returns whether that worked.</summary>
-    private bool OpenClaude(string? command = null)
+    /// <summary>Opens Claude Code in a new window and starts a call there, unless you are in one already.</summary>
+    private void OpenClaude()
     {
+        bool isCalling = IsCalling; // Two calls would both hear you.
         try
         {
-            using Process claude = ClaudeWindow.Start(Folder, command);
+            using Process claude = ClaudeWindow.Start(Folder, isCalling ? null : "/voice call");
             _terminal.Keep((uint)claude.Id);
             _manual = null;
+            if (!isCalling) _openingUntil = Now + 20;
             Update();
-            return true;
         }
         catch (Win32Exception)
         {
             _tray.ShowBalloonTip(8000, "Jarvis could not open Claude", "Check that Claude Code is installed.", Forms.ToolTipIcon.Warning);
-            return false;
         }
     }
 
