@@ -1,0 +1,26 @@
+# Build output
+bin/
+obj/
+dist/
+.vs/
+*.user
+
+# Voices, recordings and models stay on this PC
+voices/
+recordings/
+*.pth
+*.index
+*.wav
+*.flac
+
+!voice/builtin/*/sample.wav
+
+# Downloaded engines, their Python environments and models
+voice/rvc/
+voice/.venv/
+voice/.speech/
+voice/models/
+__pycache__/
+
+# Probe logs (kept locally; trimmed copies go in tests/Jarvis.Core.Tests/Traces)
+logs/

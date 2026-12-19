@@ -1,0 +1,6 @@
+{
+  "name": "jarvis",
+  "description": "The Claude Code side of Jarvis, the voice overlay in this project.",
+  "owner": { "name": "Jarvis" },
+  "plugins": [{ "name": "jarvis", "source": "./jarvis" }]
+}

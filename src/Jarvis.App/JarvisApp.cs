@@ -1,0 +1,354 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Threading;
+using Jarvis.Audio;
+using Jarvis.Core;
+using Activity = Jarvis.Core.Activity;
+using Forms = System.Windows.Forms;
+
+namespace Jarvis.App;
+
+/// <summary>
+/// The tray app: watches for calls and dictation, runs the overlay during them, and reads
+/// the replies to dictated prompts aloud.
+/// </summary>
+public sealed class JarvisApp : System.Windows.Application
+{
+    private static readonly string DataFolder = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Jarvis");
+
+    private readonly Settings _settings = Settings.Load();
+    private readonly AudioMonitor _monitor = new();
+    private readonly TerminalVoice _terminal = new(() => Now, IsRunning);
+    private LinkServer _link = null!;
+    private VoiceLibrary _voices = null!;
+    private SpeechEngine _engine = null!;
+    private ReplyVoice _reply = null!;
+    private readonly Stopwatch _demoClock = new();
+    private readonly DispatcherTimer _demoTimer = new() { Interval = TimeSpan.FromMilliseconds(200) };
+    private Forms.NotifyIcon _tray = null!;
+    private HotKeys _hotKeys = null!;
+    private ShortcutsWindow? _shortcuts;
+    private bool _isInCall;
+    private uint _caller; // The Claude Code process in a call, or 0.
+    private double _openingUntil; // While a call is being opened, the rings already show.
+    private bool? _manual; // Set by the shortcut; cleared when a call or dictation starts or ends.
+
+    public OverlayWindow Overlay { get; private set; } = null!;
+
+    public bool StartInDemo { get; init; }
+
+    public bool IsSilent { get; init; }
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        string root = FindRoot();
+        _voices = new VoiceLibrary(Path.Combine(root, "voice", "builtin"), Path.Combine(root, "voices"));
+        _engine = new SpeechEngine(Path.Combine(root, "voice"), Path.Combine(DataFolder, "voice.log"));
+        _engine.Failed += () => Dispatcher.BeginInvoke(() => _tray.ShowBalloonTip(
+            8000, "Jarvis lost its voice", $"It will try again at your next dictated prompt. Details: {Path.Combine(DataFolder, "voice.log")}", Forms.ToolTipIcon.Warning));
+        _reply = new ReplyVoice(_engine, IsSilent);
+        _reply.SpeakingChanged += isSpeaking =>
+        {
+            _terminal.SetSpeaking(isSpeaking);
+            Dispatcher.BeginInvoke(Update);
+        };
+        Overlay = new OverlayWindow(_settings, Source);
+        Overlay.MuteClicked += ToggleMute;
+        _hotKeys = new HotKeys(action =>
+        {
+            switch (action)
+            {
+                case HotKeyAction.Talk: Talk(); break;
+                case HotKeyAction.Mute: ToggleMute(); break;
+                default: ToggleByHand(); break;
+            }
+        });
+        List<Shortcut> taken = ShortcutsWindow.Apply(_settings, _hotKeys);
+        _tray = BuildTray();
+        if (taken.Count > 0)
+            _tray.ShowBalloonTip(8000, "A shortcut is taken",
+                $"Another program already uses {string.Join(" and ", taken)}. Choose another under Shortcuts in Jarvis's menu.", Forms.ToolTipIcon.Info);
+        _monitor.CallChanged += isInCall => Dispatcher.BeginInvoke(() =>
+        {
+            (_isInCall, _manual, _openingUntil) = (isInCall, null, 0);
+            Update();
+        });
+        _monitor.TerminalCallChanged += process =>
+        {
+            _terminal.SetCalling(process);
+            Dispatcher.BeginInvoke(() => _caller = process);
+            if (process != 0) _reply.Silence(); // The call has its own voice.
+        };
+        _monitor.DictationChanged += process =>
+        {
+            _terminal.SetDictating(process);
+            if (process != 0) _reply.Silence(); // Talking interrupts it, as it would a person.
+            Dispatcher.BeginInvoke(() =>
+            {
+                _manual = null;
+                Update();
+            });
+        };
+        _monitor.Start();
+        _link = new LinkServer(Path.Combine(DataFolder, "link.json"), OnLink);
+        LoadVoice();
+        _demoTimer.Tick += (_, _) => Update(); // Wakes the hidden overlay for each pretend call.
+        if (StartInDemo) SetDemo(true);
+        base.OnStartup(e);
+    }
+
+    private Scene Source()
+    {
+        if (_demoClock.IsRunning) return DemoCall.At(_demoClock.Elapsed.TotalSeconds);
+        AudioReading reading = _monitor.Latest;
+        (bool isSpokenTo, Activity activity) = _terminal.Look();
+        bool? isMuted = _isInCall ? _monitor.IsMuted : null;
+        bool isOpening = Now < _openingUntil;
+        if (isOpening) activity = Activity.Thinking;
+        return new Scene(
+            isMuted == true || (_manual ?? ((_isInCall || isSpokenTo || isOpening) && _settings.IsOverlayOn)), // Never muted out of sight.
+            Math.Max(reading.MicPeak, reading.DictationPeak),
+            Math.Max(reading.ClaudePeak, _reply.Peak),
+            activity,
+            _terminal.Jobs,
+            isMuted);
+    }
+
+    private static double Now => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
+
+    /// <summary>Starts a call with Claude in a new window, or brings the one you are in to the front.</summary>
+    private void Talk()
+    {
+        if (_caller != 0) ClaudeWindow.BringForward(_caller);
+        if (_isInCall || Now < _openingUntil) return;
+        string folder = Directory.Exists(_settings.CallFolder) ? _settings.CallFolder : FindRoot();
+        try
+        {
+            using Process claude = ClaudeWindow.Start(folder, "/voice call");
+            _openingUntil = Now + 20;
+            Update();
+        }
+        catch (Win32Exception)
+        {
+            _tray.ShowBalloonTip(8000, "Jarvis could not open Claude", "Check that Claude Code is installed.", Forms.ToolTipIcon.Warning);
+        }
+    }
+
+    private void ToggleMute()
+    {
+        if (!_isInCall) return;
+        _monitor.IsMuted = !_monitor.IsMuted;
+        Update();
+    }
+
+    private void ChooseShortcuts()
+    {
+        if (_shortcuts is null)
+        {
+            _shortcuts = new ShortcutsWindow(_settings, _hotKeys);
+            _shortcuts.Closed += (_, _) => _shortcuts = null;
+            _shortcuts.Show();
+        }
+        _shortcuts.Activate();
+    }
+
+    private void RememberFolder(string? folder)
+    {
+        if (folder is null || folder == _settings.CallFolder) return;
+        _settings.CallFolder = folder;
+        _settings.Save();
+    }
+
+    /// <summary>The folder that holds voice/, above wherever this program was built to.</summary>
+    private static string FindRoot()
+    {
+        for (DirectoryInfo? folder = new(AppContext.BaseDirectory); folder is not null; folder = folder.Parent)
+            if (File.Exists(Path.Combine(folder.FullName, "voice", "speech.py"))) return folder.FullName;
+        return AppContext.BaseDirectory;
+    }
+
+    private bool IsReadAloud => _settings.IsVoiceOn && _engine.IsInstalled;
+
+    /// <summary>Gets the chosen voice ready, which takes a while, before it is needed.</summary>
+    private void LoadVoice()
+    {
+        if (IsReadAloud && _voices.Find(_settings.Voice) is { } voice) _engine.Use(voice);
+    }
+
+    private void ChooseVoice(string name)
+    {
+        _settings.Voice = name;
+        _settings.Save();
+        LoadVoice();
+        if (IsReadAloud) _reply.Say("This is how I sound.");
+    }
+
+    private void AddVoice()
+    {
+        var window = new AddVoiceWindow(_voices);
+        if (window.ShowDialog() == true && window.Added is { } voice) ChooseVoice(voice.Name);
+    }
+
+    /// <summary>An event from the Claude Code add-on, on a background thread.</summary>
+    private LinkReply OnLink(LinkEvent e)
+    {
+        var reply = new LinkReply();
+        switch (e.Type)
+        {
+            case "prompt" when _terminal.Prompt(e.Session, e.Process):
+                reply = new LinkReply(IsSpoken: true, IsReadAloud);
+                if (!IsReadAloud) break;
+                if (!_engine.IsRunning) LoadVoice();
+                _reply.Begin(e.Session);
+                break;
+            case "text" when e.Text is not null:
+                _reply.Add(e.Session, e.Text);
+                break;
+            case "turn" when _terminal.Turn(e.Session, e.Process, e.Jobs):
+                Dispatcher.BeginInvoke(() => RememberFolder(e.Folder));
+                reply = new LinkReply(IsSpoken: true); // Followed, but not read: the call speaks for itself.
+                break;
+            case "start":
+                _terminal.Start(e.Session);
+                _terminal.SetJobs(e.Session, e.Jobs);
+                break;
+            case "jobs":
+                _terminal.SetJobs(e.Session, e.Jobs);
+                break;
+            case "status":
+                _terminal.SetActivity(e.Session, e.Status == "waiting" ? Activity.Waiting : Activity.Thinking);
+                break;
+            case "done" or "end":
+                _reply.Finish(e.Session, e.IsAborted || e.Type == "end");
+                _terminal.Finish(e.Session, e.Jobs);
+                break;
+        }
+        Dispatcher.BeginInvoke(Update);
+        return reply with { State = Overlay.State.ToString() };
+    }
+
+    private static bool IsRunning(uint process)
+    {
+        try
+        {
+            using var found = Process.GetProcessById((int)process);
+            return !found.HasExited;
+        }
+        catch (ArgumentException) { return false; }
+        catch (Win32Exception) { return true; } // It exists but is off limits.
+    }
+
+    /// <summary>Starts the overlay if it is needed. It stops by itself when it is not.</summary>
+    private void Update()
+    {
+        if (Source().IsShown) Overlay.Run();
+    }
+
+    private void ToggleByHand()
+    {
+        _manual = !Source().IsShown;
+        Update();
+    }
+
+    private void SetDemo(bool isOn)
+    {
+        if (isOn) _demoClock.Restart();
+        else _demoClock.Reset();
+        _demoTimer.IsEnabled = isOn;
+        Update();
+    }
+
+    private Forms.NotifyIcon BuildTray()
+    {
+        var overlay = Toggle("Show the rings", _settings.IsOverlayOn, isOn =>
+        {
+            _settings.IsOverlayOn = isOn;
+            _settings.Save();
+            Update();
+        });
+        var move = Toggle("Move and resize", false, isOn => Overlay.IsMovable = isOn);
+        Overlay.MoveDone += () => move.Checked = false;
+        Overlay.Held += () => move.Checked = true;
+        var demo = Toggle("Demo", StartInDemo, SetDemo);
+        var startup = Toggle("Start with Windows", StartWithWindows.IsOn, isOn => StartWithWindows.IsOn = isOn);
+        var aloud = Toggle("Read replies aloud", IsReadAloud, isOn =>
+        {
+            _settings.IsVoiceOn = isOn;
+            _settings.Save();
+            if (isOn) LoadVoice();
+            else
+            {
+                _reply.Silence();
+                _engine.Dispose(); // Gives the graphics memory back.
+            }
+        });
+        var voice = new Forms.ToolStripMenuItem("Voice");
+        voice.DropDownItems.Add(""); // Something to open; the list is filled in each time.
+        voice.DropDownOpening += (_, _) => FillVoices(voice.DropDownItems);
+        if (!_engine.IsInstalled)
+        {
+            aloud.Enabled = voice.Enabled = false;
+            aloud.Text += " (run scripts/setup-voice.ps1 first)";
+        }
+        var talk = new Forms.ToolStripMenuItem("Talk to Claude", null, (_, _) => Talk());
+        var mute = new Forms.ToolStripMenuItem("Mute", null, (_, _) => ToggleMute());
+        var show = new Forms.ToolStripMenuItem("Show or hide the rings now", null, (_, _) => ToggleByHand());
+
+        var menu = new Forms.ContextMenuStrip();
+        menu.Opening += (_, _) =>
+        {
+            string Keys(HotKeyAction action) => _hotKeys[action] is { } keys ? $" ({keys})" : "";
+            talk.Text = (_isInCall ? "Show the call" : "Talk to Claude") + Keys(HotKeyAction.Talk);
+            mute.Text = "Mute" + Keys(HotKeyAction.Mute);
+            show.Text = "Show or hide the rings now" + Keys(HotKeyAction.Show);
+            (mute.Enabled, mute.Checked) = (_isInCall, _monitor.IsMuted);
+        };
+        menu.Items.AddRange([
+            talk, mute, show,
+            new Forms.ToolStripSeparator(),
+            overlay, aloud, voice,
+            new Forms.ToolStripSeparator(),
+            move, new Forms.ToolStripMenuItem("Shortcuts…", null, (_, _) => ChooseShortcuts()), demo, startup,
+            new Forms.ToolStripSeparator(),
+            new Forms.ToolStripMenuItem("Quit", null, (_, _) => Shutdown()),
+        ]);
+        return new Forms.NotifyIcon { Icon = TrayIcon.Create(), Text = "Jarvis", ContextMenuStrip = menu, Visible = true };
+    }
+
+    private void FillVoices(Forms.ToolStripItemCollection items)
+    {
+        string? current = _voices.Find(_settings.Voice)?.Name;
+        items.Clear();
+        foreach (Voice voice in _voices.List())
+            items.Add(new Forms.ToolStripMenuItem(voice.Name, null, (_, _) => ChooseVoice(voice.Name)) { Checked = voice.Name == current });
+        items.Add(new Forms.ToolStripSeparator());
+        items.Add(new Forms.ToolStripMenuItem("Add a voice…", null, (_, _) => AddVoice()));
+        items.Add(new Forms.ToolStripMenuItem("Open my voices folder", null, (_, _) =>
+        {
+            Directory.CreateDirectory(_voices.OwnFolder);
+            Process.Start(new ProcessStartInfo(_voices.OwnFolder) { UseShellExecute = true });
+        }));
+    }
+
+    private static Forms.ToolStripMenuItem Toggle(string text, bool isOn, Action<bool> changed)
+    {
+        var item = new Forms.ToolStripMenuItem(text) { CheckOnClick = true, Checked = isOn };
+        item.CheckedChanged += (_, _) => changed(item.Checked);
+        return item;
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        _tray.Visible = false;
+        _tray.Dispose();
+        _hotKeys.Dispose();
+        _link.Dispose();
+        _reply.Dispose();
+        _monitor.Dispose();
+        base.OnExit(e);
+    }
+}
