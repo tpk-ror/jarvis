@@ -4,7 +4,7 @@
 and show when Claude listens, thinks, works and talks.
 
 <p align="center">
-  <img src="docs/jarvis.gif" width="880" alt="A pretend call. The rings light up cyan while you ask Claude to fix the tests, gain a yellow ring for each task, turn red when Claude needs an answer, glow amber while it talks, and fade away when you say: end call.">
+  <img src="docs/jarvis.webp" width="880" alt="A pretend call. The rings light up cyan while you ask Claude to fix the tests, gain a yellow ring for each task, turn red when Claude needs an answer, glow amber while it talks, and fade away when you say: end call.">
 </p>
 
 <p align="center">

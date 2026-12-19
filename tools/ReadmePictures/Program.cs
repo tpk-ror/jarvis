@@ -1,5 +1,5 @@
-// Makes the pictures in the README with Jarvis's own drawing code: docs/jarvis.gif, a pretend
-// call, and docs/<state>.png, one for each state. The GIF needs ffmpeg on the PATH.
+// Makes the pictures in the README with Jarvis's own drawing code: docs/jarvis.webp, a pretend
+// call, and docs/<state>.png, one for each state. The call needs ffmpeg on the PATH and takes a few minutes.
 //
 //     dotnet run --project tools/ReadmePictures
 
@@ -10,9 +10,8 @@ using SkiaSharp;
 using Activity = Jarvis.Core.Activity;
 
 const int Width = 880, Height = 440, Rings = 324;
-const int FrameTime = 7; // Hundredths of a second, as a GIF counts.
-const int Steps = 4; // Movements worked out per frame, so that they stay smooth.
-const double Loop = 17.99, Opening = 3.15; // It opens on full rings, for those who see only the first frame.
+const int FrameRate = 60; // As often as most screens draw, so that the rings turn smoothly.
+const double Loop = 18, Opening = 3.15; // It opens on full rings, for those who see only the first frame.
 
 SKColor back = new(13, 17, 23), window = new(22, 27, 34), edge = new(48, 54, 61);
 SKColor plain = new(201, 209, 217), dim = new(125, 133, 144);
@@ -56,31 +55,33 @@ static float Speech(double t) =>
 
 int SaveCall()
 {
-    const double step = FrameTime / 100.0 / Steps;
-    int count = (int)Math.Round(Loop * 100 / FrameTime);
+    const double step = 1.0 / FrameRate;
+    const int count = (int)(Loop * FrameRate), first = (int)(Opening * FrameRate);
     using var mono = new SKFont(SKTypeface.FromFamilyName("Cascadia Mono"), 16) { Edging = SKFontEdging.Antialias };
     using var bold = new SKFont(SKTypeface.FromFamilyName("Cascadia Mono", SKFontStyle.Bold), 16) { Edging = SKFontEdging.Antialias };
     using var label = new SKFont(SKTypeface.FromFamilyName("Segoe UI", SKFontStyle.Bold), 17) { Edging = SKFontEdging.Antialias };
     using var paint = new SKPaint { IsAntialias = true };
     using var surface = SKSurface.Create(new SKImageInfo(Width, Height, SKColorType.Rgba8888, SKAlphaType.Premul));
     using var ringSurface = SKSurface.Create(new SKImageInfo(Rings, Rings));
-    using var renderer = new ReactorRenderer();
+    var renderer = new ReactorRenderer();
     var director = new OverlayDirector();
-    var frames = new List<byte[]>(count);
     SKCanvas canvas = surface.Canvas;
+    using Process ffmpeg = StartFfmpeg();
+    using Stream film = ffmpeg.StandardInput.BaseStream;
 
-    for (int i = 0; i < count; i++)
+    // The call starts over after its last frame, and the film ends where it opened.
+    for (int i = 0; i < first + count; i++)
     {
-        double t = 0;
-        Scene scene = default;
-        OverlayFrame frame = default;
-        for (int s = 0; s < Steps; s++)
+        if (i == count)
         {
-            t = (i * Steps + s) * step;
-            scene = SceneAt(t);
-            frame = director.Update(scene, step);
-            renderer.Draw(ringSurface.Canvas, Rings, frame, step, isStill: false);
+            renderer.Dispose();
+            (renderer, director) = (new ReactorRenderer(), new OverlayDirector());
         }
+        double t = i % count * step;
+        Scene scene = SceneAt(t);
+        OverlayFrame frame = director.Update(scene, step);
+        renderer.Draw(ringSurface.Canvas, Rings, frame, step, isStill: false);
+        if (i < first) continue;
 
         canvas.Clear(back);
         paint.Color = window;
@@ -119,22 +120,25 @@ int SaveCall()
 
         using SKImage picture = surface.Snapshot();
         using SKPixmap pixels = picture.PeekPixels();
-        frames.Add(pixels.GetPixelSpan().ToArray());
+        film.Write(pixels.GetPixelSpan());
     }
+    renderer.Dispose();
+    film.Close();
+    ffmpeg.WaitForExit();
+    return ffmpeg.ExitCode;
+}
 
+// WebP, because a GIF stops at 50 frames a second and 256 colors, and is larger even so.
+Process StartFfmpeg()
+{
     var start = new ProcessStartInfo("ffmpeg") { RedirectStandardInput = true };
     foreach (string argument in (string[])
     [
-        "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", $"{Width}x{Height}", "-r", $"100/{FrameTime}", "-i", "-",
-        "-filter_complex", "split[a][b];[a]palettegen=stats_mode=full[p];[b][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle",
-        Path.Combine(folder, "jarvis.gif"),
+        "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", $"{Width}x{Height}", "-r", $"{FrameRate}", "-i", "-",
+        "-c:v", "libwebp_anim", "-pix_fmt", "bgra", "-lossless", "0", "-quality", "70", "-compression_level", "6", "-loop", "0",
+        Path.Combine(folder, "jarvis.webp"),
     ]) start.ArgumentList.Add(argument);
-    using Process ffmpeg = Process.Start(start)!;
-    int first = (int)(Opening * 100 / FrameTime);
-    using (Stream input = ffmpeg.StandardInput.BaseStream)
-        for (int i = 0; i < count; i++) input.Write(frames[(first + i) % count]);
-    ffmpeg.WaitForExit();
-    return ffmpeg.ExitCode;
+    return Process.Start(start)!;
 }
 
 void SaveStates()
