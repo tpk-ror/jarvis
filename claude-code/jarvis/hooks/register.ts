@@ -73,9 +73,13 @@ async function open($: EngineInterface): Promise<boolean> {
     // The add-on is in claude-code/jarvis beside the installed app, or beside dist in the source.
     // One installed from GitHub is elsewhere, so look where the setup program puts the app too.
     const root = (await $.process.hookEnv()).CLAUDE_PLUGIN_ROOT ?? ''
-    const home = root.split(/[\\/]+/).filter(part => part !== '').slice(0, -2).join('\\')
-    const programs = `${await $.env.get('LOCALAPPDATA')}\\Programs`
-    for (const app of [`${home}\\Jarvis.App.exe`, `${home}\\dist\\Jarvis.App.exe`, `${programs}\\Jarvis\\Jarvis.App.exe`]) {
+    const parts = root.split(/[\\/]+/).filter(part => part !== '')
+    // Not at the top of a drive, where someone else who uses this PC may have put a program.
+    const home = parts.length > 3 ? parts.slice(0, -2).join('\\') : undefined
+    const beside = home === undefined ? [] : [`${home}\\Jarvis.App.exe`, `${home}\\dist\\Jarvis.App.exe`]
+    const local = await $.env.get('LOCALAPPDATA')
+    const installed = local === undefined ? [] : [`${local}\\Programs\\Jarvis\\Jarvis.App.exe`]
+    for (const app of [...beside, ...installed]) {
       if (!(await $.fs.exists(app))) continue
       // Explorer starts it as a double click would, apart from this session.
       await $.process.run(['explorer.exe', app])
@@ -149,7 +153,9 @@ export const register: Register = on => {
   on('tool.call', { tool: 'mcp__jarvis__set_name' }, async ($, e) => {
     const wish = (e as { name?: unknown }).name
     const { text, forClaude } = await chooseName($, typeof wish === 'string' ? wish : '')
-    return forClaude === undefined ? { deny: text } : { result: `${text} ${forClaude}` }
+    if (forClaude === undefined) return { deny: text }
+    $.ui.toast(text) // Nobody was asked, so at least it does not happen unseen.
+    return { result: `${text} ${forClaude}` }
   })
 
   on('command.run', { command: 'jarvis' }, async ($, e) => {

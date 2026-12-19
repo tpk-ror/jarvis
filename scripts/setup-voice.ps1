@@ -34,16 +34,15 @@ try {
 
     Write-Host '1/3 Python packages'
     if (-not (Test-Path $python)) { & $uv venv --quiet --python 3.12 $venv; Assert-Success 'Python' }
-    # RTX 50 cards need the CUDA 12.8 build. Transformers is held at the version the authors
-    # tested, because later ones fail to load the model. Gradio is only for their demo page.
-    $overrides = New-TemporaryFile
-    Set-Content $overrides @('torch==2.7.1+cu128', 'torchaudio==2.7.1+cu128', "gradio ; python_version < '3'")
-    & $uv pip install --python $python 'faster-qwen3-tts==0.5.4' 'transformers==5.15.1' --override $overrides --index https://download.pytorch.org/whl/cu128 --index-strategy unsafe-best-match
+    # Exactly the packages in voice\requirements.txt, each checked against the hash of its file
+    # there, so that nothing changed since can come in. The CUDA build has an index of its own;
+    # with hashes it does not matter which index hands a file over.
+    & $uv pip sync --python $python --require-hashes (Join-Path $voice 'requirements.txt') --index https://download.pytorch.org/whl/cu128 --index-strategy unsafe-best-match
     Assert-Success 'Fetching the packages'
-    Remove-Item $overrides
 
     Write-Host '2/3 Voice model (2.5 GB)'
-    & $uv tool run --quiet --from huggingface_hub hf download Qwen/Qwen3-TTS-12Hz-0.6B-Base --revision 5d83992436eae1d760afd27aff78a71d676296fc --local-dir $model
+    # Fetched by the tool that came with those packages, at one fixed state of the model.
+    & (Join-Path $venv 'Scripts\hf.exe') download Qwen/Qwen3-TTS-12Hz-0.6B-Base --revision 5d83992436eae1d760afd27aff78a71d676296fc --local-dir $model
     Assert-Success 'Fetching the model'
 
     Write-Host '3/3 Checking'

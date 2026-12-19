@@ -167,9 +167,10 @@ git ignores. The built-in voice, Butler, was made from a written description, no
 
 - The rings read Windows' level meters and record nothing. Jarvis records only while you add a voice.
 - Voices are made on this PC. Nothing is sent to a speech service by Jarvis.
-- The Claude Code add-on talks to Jarvis over a local address that needs a secret from
-  `%APPDATA%\Jarvis\link.json`. It sends reply text only for dictated prompts; for calls it
-  reports only whether Claude is busy, waiting or done, and how many things it is working on.
+- The Claude Code add-on talks to Jarvis over an address that only this PC can reach, and that
+  needs a secret from `%APPDATA%\Jarvis\link.json`, a file only your account can open. It sends
+  reply text only for dictated prompts; for calls it reports only whether Claude is busy, waiting
+  or done, how many things it is working on, and in which folder.
 - Muting uses Windows' own volume setting for Claude. If Jarvis is ended by force while you are
   muted, Claude stays muted until Jarvis runs again.
 - The name you choose is kept on this PC by the add-on, and is sent to Claude as part of its instructions.
@@ -178,6 +179,12 @@ git ignores. The built-in voice, Butler, was made from a written description, no
   is then sent to Claude as part of the conversation, so close anything private first.
 - For dictated prompts the add-on also tells Claude that the reply will be heard, so it answers
   in short plain sentences. This note is not shown in the conversation.
+
+## Security
+
+Found a way to make Jarvis do something it should not? Please report it privately; see
+[SECURITY.md](SECURITY.md). The voice engine's Python packages are installed from
+[a list](voice/requirements.txt) with the hash of every file, and its model at one fixed state.
 
 ## License
 

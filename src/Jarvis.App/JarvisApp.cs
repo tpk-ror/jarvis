@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Windows;
 using System.Windows.Threading;
 using Jarvis.Audio;
@@ -221,12 +223,29 @@ public sealed class JarvisApp : System.Windows.Application
         _settings.Save();
     }
 
-    /// <summary>The folder that holds voice/, above wherever this program was built to.</summary>
+    /// <summary>The folder that holds voice/: this program's own, or one above wherever it was built to.</summary>
     private static string FindRoot()
     {
-        for (DirectoryInfo? folder = new(AppContext.BaseDirectory); folder is not null; folder = folder.Parent)
-            if (File.Exists(Path.Combine(folder.FullName, "voice", "speech.py"))) return folder.FullName;
+        var own = new DirectoryInfo(AppContext.BaseDirectory);
+        for (DirectoryInfo? folder = own; folder is not null; folder = folder.Parent)
+        {
+            string voice = Path.Combine(folder.FullName, "voice");
+            // Programs are run from there. Higher up, such as at the top of a drive, someone else who uses this PC may have put one.
+            if (File.Exists(Path.Combine(voice, "speech.py")) && (folder == own || IsYours(voice))) return folder.FullName;
+        }
         return AppContext.BaseDirectory;
+    }
+
+    /// <summary>Whether a folder was made by you or by an administrator.</summary>
+    private static bool IsYours(string folder)
+    {
+        try
+        {
+            var owner = (SecurityIdentifier?)new DirectoryInfo(folder).GetAccessControl(AccessControlSections.Owner).GetOwner(typeof(SecurityIdentifier));
+            return owner is not null && (owner == WindowsIdentity.GetCurrent().User
+                || owner.IsWellKnown(WellKnownSidType.BuiltinAdministratorsSid) || owner.IsWellKnown(WellKnownSidType.LocalSystemSid));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
     }
 
     private bool IsReadAloud => _settings.IsVoiceOn && _engine.IsInstalled;
@@ -273,7 +292,8 @@ public sealed class JarvisApp : System.Windows.Application
             case "turn":
                 if (e.IsKept) _terminal.Keep(e.Process, isReminder: true);
                 if (!_terminal.Turn(e.Session, e.Process, e.Jobs)) break;
-                Dispatcher.BeginInvoke(() => RememberFolder(e.Folder));
+                // Never a share: whoever sent this would choose a server for Windows to sign in to.
+                if (CallFolder.IsOnDrive(e.Folder) && Directory.Exists(e.Folder)) Dispatcher.BeginInvoke(() => RememberFolder(e.Folder));
                 // Followed, but not read: a call speaks for itself, and typed prompts are answered in writing.
                 reply = new LinkReply(IsSpoken: true, IsKept: _terminal.IsKept(e.Process));
                 break;

@@ -7,12 +7,12 @@ type ToolUse = { name: string; input: unknown }
 type Post = { url: string; authorization: string | undefined; body: Record<string, unknown> }
 
 /** Stands in for Jarvis and the engine, and keeps what the mod sent. */
-function world(on: On, options: { isDictated: boolean; isInCall?: boolean; isKept?: boolean; isReadAloud?: boolean; isRunning?: boolean; toolUses?: ToolUse[][] }) {
+function world(on: On, options: { isDictated: boolean; isInCall?: boolean; isKept?: boolean; isReadAloud?: boolean; isRunning?: boolean; root?: string; toolUses?: ToolUse[][] }) {
   const posts: Post[] = []
   const contexts: (readonly string[] | undefined)[] = []
 
   mock.env(on, { APPDATA: 'C:\\data', LOCALAPPDATA: 'C:\\local' })
-  on('process.hookEnv', () => ({ value: { CLAUDE_PID: '42', CLAUDE_PLUGIN_ROOT: 'C:\\project\\claude-code\\jarvis' } }))
+  on('process.hookEnv', () => ({ value: { CLAUDE_PID: '42', CLAUDE_PLUGIN_ROOT: options.root ?? 'C:\\project\\claude-code\\jarvis' } }))
   on('session.id', () => ({ value: 's1' }))
   on('session.cwd', () => ({ value: 'C:\\work' }))
   on('fs.read', (_, e) => {
@@ -233,6 +233,27 @@ test('without the app, /jarvis still starts a call and says how to get it', asyn
   expect(started).toEqual([['explorer.exe', 'https://github.com/tpk-ror/jarvis/releases/latest/download/Jarvis-Setup.exe']])
   expect(commands.length).toBe(1) // Installing does not start a call.
 })
+
+for (const root of ['C:\\claude-code\\jarvis', 'C:\\jarvis', ''])
+  test(`with the add-on in "${root}", no program at the top of the drive is started`, async ($, on) => {
+    world(on, { isDictated: false, isRunning: false, root })
+    const clock = mock.clock(on)
+    const looked: string[] = []
+    const started: (readonly string[])[] = []
+    on('fs.exists', (_, e) => {
+      looked.push(e.path)
+      return { value: true } // Someone put one wherever the add-on looks.
+    })
+    on('command.run', () => ({ text: '' }))
+    on('process.run', (_, e) => {
+      started.push(e.argv)
+      return { value: { exitCode: 1, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+    })
+    await $.command.run({ command: 'jarvis', args: '' } as Parameters<Engine['command']['run']>[0])
+    await clock.advance(100)
+    expect(looked).toEqual(['C:\\local\\Programs\\Jarvis\\Jarvis.App.exe'])
+    expect(started).toEqual([['explorer.exe', 'C:\\local\\Programs\\Jarvis\\Jarvis.App.exe']])
+  })
 
 test('a subagent is never read aloud', async ($, on) => {
   const { types } = world(on, { isDictated: true })
