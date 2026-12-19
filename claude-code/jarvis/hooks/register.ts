@@ -1,5 +1,6 @@
 import type { EngineInterface, Register, TurnStepResult } from 'claude-code'
-import { drawPanel, isPanelUp, openPanel, PANEL, panelClosed, show, togglePanel } from './panel'
+import { aboutName, chooseName, chosenName, NAME_TOOL } from './name'
+import { closePanel, drawPanel, isPanelUp, openPanel, PANEL, panelClosed, show, togglePanel } from './panel'
 
 /** What Jarvis is told. It matches LinkEvent in Jarvis's LinkServer.cs. */
 type Report =
@@ -18,7 +19,7 @@ const SETUP = 'https://github.com/tpk-ror/jarvis/releases/latest/download/Jarvis
 
 let process = 0
 let isSpoken = false // The turn under way answers a dictated prompt or is part of a voice call.
-let isKept = false // The rings stay up until this Claude Code closes.
+let isKept = false // The rings stay up until the call ends or this Claude Code closes.
 let isReadAloud = false // Jarvis will read that answer aloud.
 let dictated: string | undefined // A dictated prompt whose own turn has not started yet.
 let unsent = '' // Reply text waiting its turn in the queue.
@@ -62,7 +63,7 @@ async function tell($: EngineInterface, report: Report): Promise<{ isSpoken?: bo
 }
 
 /**
- * Puts the rings up for as long as this Claude Code runs, and starts Jarvis for that if needed.
+ * Puts the rings up until the call ends or this Claude Code closes, and starts Jarvis for that if needed.
  * Returns false if the app is not on this PC; a call works without it, but shows no rings.
  */
 async function open($: EngineInterface): Promise<boolean> {
@@ -130,14 +131,39 @@ export const register: Register = on => {
     await $.command.register({
       name: 'jarvis',
       description: 'Talk to Claude: start a voice call, with the rings',
-      argumentHint: '[panel | hangup | install]',
+      argumentHint: '[name <what to call you> | panel | hangup | install]',
       isTerminalOnly: true,
     })
+    await $.tool.register(NAME_TOOL)
     return next(e)
   })
 
+  on('prompt.compose', async ($, e, next) => {
+    const prompt = await next(e)
+    const name = await chosenName($)
+    if (name === undefined) return prompt
+    return { sections: [...prompt.sections, { id: 'jarvis:name', text: aboutName(name), scope: 'session' }] }
+  })
+
+  // Ahead of the permission check: it changes only this add-on's own note, and on a call nobody looks at the terminal.
+  on('tool.call', { tool: 'mcp__jarvis__set_name' }, async ($, e) => {
+    const wish = (e as { name?: unknown }).name
+    const { text, forClaude } = await chooseName($, typeof wish === 'string' ? wish : '')
+    return forClaude === undefined ? { deny: text } : { result: `${text} ${forClaude}` }
+  })
+
   on('command.run', { command: 'jarvis' }, async ($, e) => {
+    const [, name] = /^name(?:\s+(.*))?$/is.exec(e.args.trim()) ?? []
+    if (name !== undefined) {
+      const { text, forClaude } = await chooseName($, /^reset$/i.test(name) ? '' : name)
+      return { text, context: forClaude === undefined ? [] : [forClaude] }
+    }
     const wish = e.args.trim().toLowerCase()
+    if (wish === 'name') {
+      const current = await chosenName($)
+      const how = 'Change it with /jarvis name and the new name, or ask Claude.'
+      return { text: current === undefined ? `You have not chosen a name. ${how}` : `Claude calls you ${current}. ${how} /jarvis name reset forgets it.` }
+    }
     const isWindows = (await $.env.get('APPDATA')) !== undefined
     if (wish === 'install') {
       if (!isWindows) return { text: 'The Jarvis app runs on Windows only. /jarvis starts a call here too, with the rings in a panel.' }
@@ -198,7 +224,8 @@ export const register: Register = on => {
       queue = queue.then(async () => {
         told = jobs()
         const answer = await tell($, { type: 'turn', jobs: told, folder: await $.session.cwd(), isKept })
-        if (answer.isKept) isKept = true // Jarvis opened this session itself.
+        // Jarvis may have opened this session itself, and knows when a call is over.
+        if (answer.state !== undefined) isKept = answer.isKept === true
         if (answer.isSpoken) [isSpoken, isReadAloud] = [true, false]
       })
     }
@@ -266,6 +293,13 @@ export const register: Register = on => {
       send($, { type: 'done', isAborted: e.isAborted, jobs: told })
       await queue // The last words must reach Jarvis before this turn lets go.
     }
+    return next(e)
+  })
+
+  // However a call ends, Claude Code says so in a notice; it has no event for it. The app hears it by itself.
+  on('session.append', { door: 'notice' }, async ($, e, next) => {
+    const isOver = e.message.content.some(block => block.type === 'text' && /^Call ended\b/.test(String(block.text)))
+    if (isOver && isPanelUp()) void closePanel($)
     return next(e)
   })
 

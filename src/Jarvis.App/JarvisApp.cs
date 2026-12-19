@@ -271,7 +271,7 @@ public sealed class JarvisApp : System.Windows.Application
                 Dispatcher.BeginInvoke(() => _manual = null);
                 break;
             case "turn":
-                if (e.IsKept) _terminal.Keep(e.Process);
+                if (e.IsKept) _terminal.Keep(e.Process, isReminder: true);
                 if (!_terminal.Turn(e.Session, e.Process, e.Jobs)) break;
                 Dispatcher.BeginInvoke(() => RememberFolder(e.Folder));
                 // Followed, but not read: a call speaks for itself, and typed prompts are answered in writing.

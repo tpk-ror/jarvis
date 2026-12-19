@@ -23,7 +23,7 @@ public sealed record LinkEvent(
 /// <param name="IsSpoken">For prompt: it was dictated. For turn: the rings follow it. Either way, report how it goes.</param>
 /// <param name="IsReadAloud">For prompt: the reply will be read aloud, so send its text too.</param>
 /// <param name="State">What the rings show, as an OverlayState.</param>
-/// <param name="IsKept">For turn: the rings stay up for this process until it closes.</param>
+/// <param name="IsKept">For turn: the rings stay up for this process until a call ends or it closes.</param>
 public sealed record LinkReply(bool IsSpoken = false, bool IsReadAloud = false, string? State = null, bool IsKept = false);
 
 /// <summary>

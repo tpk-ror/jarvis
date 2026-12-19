@@ -8,7 +8,7 @@ public enum Activity { None, Thinking, Waiting }
 /// Typed prompts are left alone, so the rings and the voice only answer when spoken to.
 /// During a voice call every turn in that terminal is followed, and none is read: the call
 /// has a voice of its own. A Claude Code that was opened through Jarvis is kept: the rings stay
-/// up, and follow its turns, until it closes.
+/// up, and follow its turns, until a call ends or it closes.
 /// Safe to use from several threads.
 /// </summary>
 /// <param name="clock">Monotonic seconds.</param>
@@ -27,11 +27,12 @@ public sealed class TerminalVoice(Func<double> clock, Func<uint, bool> isRunning
     private readonly Lock _gate = new();
     private readonly Dictionary<uint, double> _heard = [];
     private readonly HashSet<uint> _kept = [];
+    private readonly HashSet<uint> _hungUp = []; // Let go when a call ended, and not kept again since.
     private uint _dictating, _calling, _process;
     private string? _session;
     private Activity _activity;
     private int _jobs;
-    private bool _isDone, _isSpeaking, _isFromCall;
+    private bool _isDone, _isSpeaking;
     private double _waitUntil = double.MinValue, _hideAt = double.MinValue, _nextCheck;
 
     /// <summary>Which process is dictating now, or 0 when nobody is.</summary>
@@ -56,17 +57,29 @@ public sealed class TerminalVoice(Func<double> clock, Func<uint, bool> isRunning
         lock (_gate)
         {
             if (process == _calling) return;
+            if (_calling != 0)
+            {
+                // Once you hang up the rings go, also for others that were kept, and work that goes on is
+                // no longer part of a conversation. Only what you dictated elsewhere is still followed.
+                _kept.Add(_calling);
+                if (_kept.Contains(_process)) _session = null;
+                _hungUp.UnionWith(_kept);
+                _kept.Clear();
+            }
             _calling = process;
-            // Once you hang up, work that goes on is no longer part of a conversation.
-            if (_isFromCall) _session = null;
         }
     }
 
-    /// <summary>Keeps the rings up for a Claude Code process until it closes.</summary>
-    public void Keep(uint process)
+    /// <summary>Keeps the rings up for a Claude Code process until a call ends or it closes.</summary>
+    /// <param name="isReminder">It was kept before, and Jarvis may have been restarted since. This does not undo hanging up.</param>
+    public void Keep(uint process, bool isReminder = false)
     {
         lock (_gate)
-            if (process != 0) _kept.Add(process);
+        {
+            if (process == 0 || (isReminder && _hungUp.Contains(process))) return;
+            _hungUp.Remove(process);
+            _kept.Add(process);
+        }
     }
 
     public bool IsKept(uint process)
@@ -79,9 +92,8 @@ public sealed class TerminalVoice(Func<double> clock, Func<uint, bool> isRunning
     {
         lock (_gate)
         {
-            bool isKept = _kept.Contains(process);
-            if (process == 0 || (process != _calling && !isKept)) return false;
-            Follow(session, process, isFromCall: !isKept, Math.Max(1, jobs));
+            if (process == 0 || (process != _calling && !_kept.Contains(process))) return false;
+            Follow(session, process, Math.Max(1, jobs));
             return true;
         }
     }
@@ -99,8 +111,8 @@ public sealed class TerminalVoice(Func<double> clock, Func<uint, bool> isRunning
             if (session == _session) _jobs = Math.Max(0, jobs);
     }
 
-    private void Follow(string session, uint process, bool isFromCall, int jobs = 1) =>
-        (_session, _process, _isFromCall, _jobs, _activity, _isDone) = (session, process, isFromCall, jobs, Activity.Thinking, false);
+    private void Follow(string session, uint process, int jobs = 1) =>
+        (_session, _process, _jobs, _activity, _isDone) = (session, process, jobs, Activity.Thinking, false);
 
     /// <summary>A prompt was sent. Returns whether it was dictated, so its reply should be read.</summary>
     public bool Prompt(string session, uint process)
@@ -111,7 +123,7 @@ public sealed class TerminalVoice(Func<double> clock, Func<uint, bool> isRunning
             bool isDictating = _dictating == process && process != 0;
             bool isSpoken = isDictating || (_heard.Remove(process, out double heard) && clock() - heard <= SpokenFor);
             if (!isSpoken) return false;
-            Follow(session, process, isFromCall: false);
+            Follow(session, process);
             _waitUntil = double.MinValue;
             return true;
         }
@@ -174,6 +186,7 @@ public sealed class TerminalVoice(Func<double> clock, Func<uint, bool> isRunning
             {
                 _nextCheck = now + 1;
                 _kept.RemoveWhere(process => !isRunning(process));
+                _hungUp.RemoveWhere(process => !isRunning(process)); // Windows may give its number to another.
                 if (_session is not null && !isRunning(_process)) _session = null;
             }
             if (_session is not null && !_isDone) return (true, _activity);

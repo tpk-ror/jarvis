@@ -233,13 +233,44 @@ public class TerminalVoiceTests
     }
 
     [Fact]
-    public void Hanging_up_in_a_kept_terminal_goes_on_following_it()
+    public void Hanging_up_in_a_kept_terminal_hides_the_rings()
     {
         _voice.Keep(Terminal);
+        _voice.Turn("a", Terminal); // Under way before the call.
         _voice.SetCalling(Terminal);
-        _voice.Turn("a", Terminal);
-        _voice.SetCalling(0);
         Assert.Equal((true, Activity.Thinking), _voice.Look());
+        _voice.SetCalling(0);
+        Assert.False(_voice.Look().IsShown);
+
+        // The add-on may not know yet that the call is over.
+        _voice.Keep(Terminal, isReminder: true);
+        Assert.False(_voice.IsKept(Terminal));
+        Assert.False(_voice.Turn("a", Terminal));
+        Assert.False(_voice.Look().IsShown);
+
+        // Asking for Jarvis again brings them back.
+        _voice.Keep(Terminal);
+        Assert.True(_voice.Look().IsShown);
+        Assert.True(_voice.Turn("a", Terminal));
+    }
+
+    [Fact]
+    public void A_restarted_Jarvis_is_reminded_of_a_kept_terminal()
+    {
+        _voice.Keep(Terminal, isReminder: true);
+        Assert.True(_voice.IsKept(Terminal));
+        Assert.True(_voice.Look().IsShown);
+    }
+
+    [Fact]
+    public void Hanging_up_hides_the_rings_of_another_kept_terminal_too()
+    {
+        _voice.SetCalling(Terminal);
+        _voice.Keep(OtherTerminal); // Opened during the call.
+        _voice.Turn("b", OtherTerminal);
+        _voice.SetCalling(0);
+        Assert.False(_voice.IsKept(OtherTerminal));
+        Assert.False(_voice.Look().IsShown);
     }
 
     [Fact]

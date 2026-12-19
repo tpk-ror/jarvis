@@ -95,6 +95,22 @@ test('/jarvis panel opens and closes the panel, without a call', async ($, on) =
   expect([seen.opened, seen.closed, seen.commands.length]).toEqual([1, 1, 0])
 })
 
+test('the panel closes when the call ends, and not at other notices', async ($, on) => {
+  const seen = world(on)
+  mock.clock(on)
+  on('session.append', (_, e, next) => next(e))
+  const notice = (text: string) =>
+    $.session.append({ message: { type: 'system', name: 'informational', content: [{ type: 'text', text }] }, door: 'notice', origin: { kind: 'unclassified' }, uuid: 'u1' } as unknown as Parameters<Engine['session']['append']>[0])
+
+  await notice('Call ended.') // No panel, so nothing to close.
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await notice('Compacted.')
+  expect(seen.closed).toBe(0)
+  await notice('Call ended after a long silence.')
+  expect(seen.closed).toBe(1)
+  await ui.unmount()
+})
+
 test('the panel follows a typed turn, and moves only while Claude works', async ($, on) => {
   const seen = world(on)
   const clock = mock.clock(on)

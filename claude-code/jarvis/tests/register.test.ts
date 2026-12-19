@@ -7,7 +7,7 @@ type ToolUse = { name: string; input: unknown }
 type Post = { url: string; authorization: string | undefined; body: Record<string, unknown> }
 
 /** Stands in for Jarvis and the engine, and keeps what the mod sent. */
-function world(on: On, options: { isDictated: boolean; isInCall?: boolean; isReadAloud?: boolean; isRunning?: boolean; toolUses?: ToolUse[][] }) {
+function world(on: On, options: { isDictated: boolean; isInCall?: boolean; isKept?: boolean; isReadAloud?: boolean; isRunning?: boolean; toolUses?: ToolUse[][] }) {
   const posts: Post[] = []
   const contexts: (readonly string[] | undefined)[] = []
 
@@ -25,7 +25,7 @@ function world(on: On, options: { isDictated: boolean; isInCall?: boolean; isRea
     posts.push({ url: e.url, authorization: e.init?.headers?.authorization, body })
     const isDictated = body.type === 'prompt' && options.isDictated
     const isSpoken = isDictated || (body.type === 'turn' && options.isInCall === true)
-    return { value: { status: 200, ok: true, headers: {}, text: JSON.stringify({ isSpoken, isReadAloud: isDictated && options.isReadAloud !== false, state: 'Hidden' }) } }
+    return { value: { status: 200, ok: true, headers: {}, text: JSON.stringify({ isSpoken, isReadAloud: isDictated && options.isReadAloud !== false, isKept: options.isKept, state: 'Hidden' }) } }
   })
   on('prompt.submit', (_, e) => {
     contexts.push(e.context)
@@ -102,6 +102,20 @@ test('a turn of a voice call is followed, but not read aloud', async ($, on) => 
   await $.turn.start({ text: 'and now', turnId: 't2' })
   await $.turn.complete({ answer: 'Nothing.', durationMs: 1, isAborted: false, turnId: 't2', reason: 'answer' })
   expect(types().slice(3)).toEqual(['turn', 'done'])
+})
+
+test('once Jarvis says the call is over, the rings are not asked for again', async ($, on) => {
+  const options = { isDictated: false, isInCall: true, isKept: true }
+  const { posts } = world(on, options)
+  const turn = async (turnId: string) => {
+    await $.turn.start({ text: 'go', turnId })
+    await $.turn.complete({ answer: 'ok', durationMs: 1, isAborted: false, turnId, reason: 'answer' })
+  }
+  await turn('t1') // Jarvis opened this session.
+  options.isInCall = options.isKept = false // You hang up.
+  await turn('t2')
+  await turn('t3')
+  expect(posts.filter(p => p.body.type === 'turn').map(p => p.body.isKept)).toEqual([false, true, false])
 })
 
 test('each thing being worked on is counted', async ($, on) => {

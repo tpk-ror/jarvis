@@ -29,10 +29,14 @@ export async function openPanel($: EngineInterface): Promise<boolean> {
   }
 }
 
+export async function closePanel($: EngineInterface): Promise<void> {
+  await $.ui.close({ id: PANEL }).catch(() => undefined) // It may be gone already.
+}
+
 /** Opens the panel, or closes it if it is open. Returns whether it is open now. */
 export async function togglePanel($: EngineInterface): Promise<boolean> {
   if (!(await $.ui.panes()).some(pane => pane.id === PANEL && pane.isPlaced)) return openPanel($)
-  await $.ui.close({ id: PANEL })
+  await closePanel($)
   return false
 }
 

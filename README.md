@@ -1,7 +1,27 @@
 # Jarvis
 
-Glowing rings and a voice for Claude Code on Windows. They follow your voice calls and dictation,
+**Glowing rings and a voice for Claude Code on Windows.** They follow your voice calls and dictation,
 and show when Claude listens, thinks, works and talks.
+
+<p align="center">
+  <img src="docs/jarvis.gif" width="880" alt="A pretend call. The rings light up cyan while you ask Claude to fix the tests, gain a yellow ring for each task, turn red when Claude needs an answer, glow amber while it talks, and fade away when you say: end call.">
+</p>
+
+<p align="center">
+  <a href="#install"><b>Install</b></a> ·
+  <a href="#using-it"><b>Using it</b></a> ·
+  <a href="#without-the-app"><b>Without the app</b></a> ·
+  <a href="#voices"><b>Voices</b></a> ·
+  <a href="#privacy"><b>Privacy</b></a>
+</p>
+
+To try it, type these in Claude Code; the second one fetches the app:
+
+    /plugin install jarvis --marketplace tpk-ror/jarvis
+    /jarvis install
+    /jarvis
+
+## What you see
 
 - **Dictating in a terminal** (`/voice hold` or `/voice tap`): rings follow your voice, show what
   Claude is doing, and the reply is read aloud in a voice you choose. Start dictating again to
@@ -10,20 +30,22 @@ and show when Claude listens, thinks, works and talks.
   you, Claude's voice and the work going on in that terminal. The call keeps its own voice;
   Jarvis reads nothing aloud, so you never hear two.
 - **In a session you open through Jarvis** (`/jarvis`, the shortcut or the tray icon): the rings
-  stay up until that session closes, between and after calls too, and also show Claude working
-  on what you type. Ctrl+Alt+J hides them in the meantime.
+  come up at once and also show Claude working on what you type. Ctrl+Alt+J hides them in the
+  meantime.
+- **When the call ends**, because you say "end call", hang up or close the session, the rings go.
+  Jarvis stays in the tray, ready for the next one.
 - **Without the Jarvis app**, or outside Windows: `/jarvis` shows simpler rings in a panel inside
   Claude Code. See [Without the app](#without-the-app).
 - **In the Claude desktop app:** the rings appear during voice calls. This is not confirmed on
   a real call yet, and Claude keeps its own voice there.
 
-| Rings | Meaning |
-|---|---|
-| Cyan bars pointing inward | You are talking |
-| Two arcs chasing each other | Claude is thinking |
-| Closed red ring, standing still | Claude needs your answer in the terminal |
-| Amber bars pointing outward | Claude is talking |
-| Yellow rings around the outside | One for each thing Claude is working on, up to four |
+| | Rings | Meaning |
+|:-:|---|---|
+| <img src="docs/listening.png" width="120" alt=""> | Cyan bars pointing inward | You are talking |
+| <img src="docs/thinking.png" width="120" alt=""> | Two arcs chasing each other | Claude is thinking |
+| <img src="docs/waiting.png" width="120" alt=""> | Closed red ring, standing still | Claude needs your answer in the terminal |
+| <img src="docs/talking.png" width="120" alt=""> | Amber bars pointing outward | Claude is talking |
+| <img src="docs/working.png" width="120" alt=""> | Yellow rings around the outside | One for each thing Claude is working on, up to four |
 
 A yellow ring stands for a request you made, a step running beside others, or a command or agent
 left running in the background. They stay while anyone talks, so you can see that work goes on.
@@ -42,6 +64,7 @@ the sessions the rings follow. Turn it off with **Tell me when Claude needs an a
 | Talk to Claude, or show the call you are in | Ctrl+Alt+T | Jarvis's menu in the tray |
 | Talk to Claude in the terminal you are in | type `/jarvis` | |
 | Show the rings in a panel in the terminal, or close it | type `/jarvis panel` | |
+| Choose what Claude calls you | say "call me Sam", or type `/jarvis name Sam` | |
 | Mute a call, and unmute it | Ctrl+Alt+M | Click the middle of the rings |
 | Move and resize the rings | | Hold the middle of the rings |
 | Show or hide the rings | Ctrl+Alt+J | Jarvis's menu in the tray |
@@ -54,6 +77,10 @@ Choose other shortcuts, or turn them off, under **Shortcuts** in the menu.
 - **Talking** opens Claude Code in a new window, in that same folder, and starts a call.
 - **`/jarvis`** starts the call in the Claude Code session you type it in, and Jarvis too if it is
   not running. `/jarvis hangup` ends the call, and `/jarvis install` fetches the app.
+- **Your name:** Claude uses the one you choose in every session, until you change it. `/jarvis name`
+  shows it and `/jarvis name reset` forgets it. The voice on a call is a separate assistant that
+  Jarvis cannot instruct, so it may start with the name on your Claude account and pick up the new
+  one from Claude's first reply. To change it there too, edit your name in your settings on claude.ai.
 - **Muting** works on calls in a terminal and in the desktop app. Claude then hears silence, goes on
   working and can still talk to you; other programs still hear the microphone. The rings show
   "Muted" until you unmute or hang up.
@@ -85,7 +112,8 @@ admin rights are needed.
 
 Step 1 and `/jarvis` are enough if you cannot or do not want to install a program. The rings then
 appear in a panel: beside the conversation in Claude Code's fullscreen layout, and above the prompt
-otherwise. They show when Claude thinks, answers, waits for you and works on several things.
+otherwise. They show when Claude thinks, answers, waits for you and works on several things, and the
+panel closes when the call ends.
 
 The panel cannot hear, so its rings do not follow anyone's voice, and Claude may still be talking
 when it says "Ready". Above the prompt, a question from Claude takes its place until you answer.
@@ -144,6 +172,7 @@ git ignores. The built-in voice, Butler, was made from a written description, no
   reports only whether Claude is busy, waiting or done, and how many things it is working on.
 - Muting uses Windows' own volume setting for Claude. If Jarvis is ended by force while you are
   muted, Claude stays muted until Jarvis runs again.
+- The name you choose is kept on this PC by the add-on, and is sent to Claude as part of its instructions.
 - The folder for new sessions and calls is kept in `%APPDATA%\Jarvis\settings.json`.
 - Claude takes a picture of your screen only when you ask it to look. Everything on that screen
   is then sent to Claude as part of the conversation, so close anything private first.
@@ -164,6 +193,7 @@ Ideas for later are in the [backlog](BACKLOG.md).
     pwsh scripts/check-voice.ps1                    # a dictated exchange and a call, at no volume
     dist\Jarvis.App.exe --snapshot shots             # a picture of every state
     dist\Jarvis.App.exe --measure timing.txt 30      # frame rate
+    dotnet run --project tools/ReadmePictures       # makes the pictures above again; needs ffmpeg
 
 ## Where things are
 
@@ -175,6 +205,7 @@ Ideas for later are in the [backlog](BACKLOG.md).
 - `claude-code/jarvis`: the Claude Code add-on. Claude Code reads it from here, so edits apply
   after `/reload-plugins`
 - `tools/AudioProbe`: logs what Windows reports, for tuning detection
+- `tools/ReadmePictures`: plays a pretend call through the real drawing code, for `docs/`
 - `scripts/setup-calls.ps1`: installs [RVC](https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI)
   for changing Claude's voice in desktop calls. It is not connected to Jarvis yet.
 
