@@ -16,30 +16,36 @@ public static class ClaudeWindow
         return Process.Start(info)!;
     }
 
-    /// <summary>Brings the window a process runs in to the front: its own, or that of the terminal or editor around it.</summary>
+    /// <summary>Brings the window a process runs in to the front.</summary>
     public static bool BringForward(uint process)
     {
-        if (TerminalOf(process) is var terminal and not 0) return BringForward(terminal);
+        nint window = Find(process);
+        if (window == 0) return false;
+        if (IsIconic(window)) ShowWindow(window, Restore);
+        return SetForegroundWindow(window);
+    }
+
+    /// <summary>Whether you are in the window a process runs in. It may be showing another tab.</summary>
+    public static bool IsInFront(uint process) => Find(process) is var window and not 0 && window == GetForegroundWindow();
+
+    /// <summary>The window a process runs in: its own, or that of the terminal or editor around it. 0 if there is none.</summary>
+    private static nint Find(uint process)
+    {
+        if (TerminalOf(process) is var terminal and not 0) return terminal;
         for (int step = 0; step < 12 && process != 0 && process != Environment.ProcessId; step++)
         {
-            if (ProcessInfo.Of(process) is not { } info) return false;
-            if (Path.GetFileName(info.Path).Equals("explorer.exe", StringComparison.OrdinalIgnoreCase)) return false;
+            if (ProcessInfo.Of(process) is not { } info) return 0;
+            if (Path.GetFileName(info.Path).Equals("explorer.exe", StringComparison.OrdinalIgnoreCase)) return 0;
             try
             {
                 using var found = Process.GetProcessById((int)process);
                 nint window = found.MainWindowHandle;
-                if (window != 0) return BringForward(window);
+                if (window != 0) return window;
             }
-            catch (Exception e) when (e is ArgumentException or InvalidOperationException) { return false; } // It closed meanwhile.
+            catch (Exception e) when (e is ArgumentException or InvalidOperationException) { return 0; } // It closed meanwhile.
             process = info.Parent;
         }
-        return false;
-    }
-
-    private static bool BringForward(nint window)
-    {
-        if (IsIconic(window)) ShowWindow(window, Restore);
-        return SetForegroundWindow(window);
+        return 0;
     }
 
     /// <summary>
@@ -76,6 +82,9 @@ public static class ClaudeWindow
 
     [DllImport("user32.dll")]
     private static extern bool ShowWindow(nint window, int how);
+
+    [DllImport("user32.dll")]
+    private static extern nint GetForegroundWindow();
 
     [DllImport("user32.dll")]
     private static extern bool SetForegroundWindow(nint window);

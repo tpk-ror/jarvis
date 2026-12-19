@@ -141,7 +141,7 @@ public sealed class OverlayWindow : Window
         }
         if (_frame.State != OverlayState.Quiet || _frame.Jobs > 0 || _isMovable || away < 1 || _pressed is not null)
             _busyAt = _clock.Elapsed.TotalSeconds;
-        _button.Update(isUp && away < 1, isUp && !_isMovable ? _isMuted : null,
+        _button.Update(isUp && away < 1, isUp && !_isMovable ? _isMuted : null, OverlayWords.For(_frame, scene),
             Math.Max(0, (held - ClickSeconds) / (HoldSeconds - ClickSeconds)), AnimationStep);
     }
 

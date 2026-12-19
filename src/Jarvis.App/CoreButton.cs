@@ -7,18 +7,19 @@ using System.Windows.Shapes;
 namespace Jarvis.App;
 
 /// <summary>
-/// The button in the middle of the rings. It appears when the mouse is over them: a click
-/// mutes a call, holding it down moves and resizes. While muted it stays, so you can tell.
+/// The button in the middle of the rings, and the words under it. They appear when the mouse
+/// is over the rings: the words say what Claude is doing, a click mutes a call, and holding the
+/// button down moves and resizes. While muted it stays, so you can tell.
 /// </summary>
 public sealed class CoreButton : Grid
 {
     /// <summary>The button's radius, as a part of the rings' radius.</summary>
     public const double Reach = 0.3;
 
-    private const double SmallestWithHint = 230, FadeSeconds = 0.1;
+    private const double SmallestWithHint = 230, FadeSeconds = 0.1, LabelGap = 8;
     private const string Microphone = "\uE720", Move = "\uE7C2"; // In Windows' own icon font.
 
-    private static readonly SolidColorBrush Dark = Fill(225, 14, 20, 28), Cool = Fill(255, 64, 206, 255), Alert = Fill(255, 255, 98, 92);
+    private static readonly SolidColorBrush Dark = Fill(225, 14, 20, 28), Cool = Fill(255, 64, 206, 255), Alert = Fill(255, 255, 98, 92), Soft = Fill(255, 176, 190, 204);
 
     private readonly Ellipse _back = new() { Fill = Dark, StrokeThickness = 2, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _icon = new()
@@ -28,7 +29,8 @@ public sealed class CoreButton : Grid
     };
     private readonly Line _slash = new() { Stroke = Alert, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, IsHitTestVisible = false };
     private readonly Path _progress = new() { Stroke = Brushes.White, StrokeThickness = 4, IsHitTestVisible = false };
-    private readonly TextBlock _hint = new() { Foreground = Brushes.White, FontSize = 12 };
+    private readonly TextBlock _words = new() { Foreground = Brushes.White, FontSize = 14, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center };
+    private readonly TextBlock _hint = new() { Foreground = Soft, FontSize = 12, TextAlignment = TextAlignment.Center };
     private readonly Border _label;
     private double _opacity;
 
@@ -36,8 +38,9 @@ public sealed class CoreButton : Grid
     {
         _label = new Border
         {
-            Background = Dark, CornerRadius = new CornerRadius(4), Padding = new Thickness(8, 4, 8, 4), Child = _hint, IsHitTestVisible = false,
-            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            Background = Dark, CornerRadius = new CornerRadius(4), Padding = new Thickness(8, 4, 8, 4), IsHitTestVisible = false,
+            Child = new StackPanel { Children = { _words, _hint } },
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top,
         };
         foreach (UIElement part in (UIElement[])[_back, _icon, _slash, _progress, _label]) Children.Add(part);
         Cursor = Cursors.Hand;
@@ -47,9 +50,10 @@ public sealed class CoreButton : Grid
 
     /// <param name="isOver">The mouse is over the rings.</param>
     /// <param name="isMuted">Whether the call is muted, or null outside a call.</param>
+    /// <param name="words">What the rings show.</param>
     /// <param name="held">0 to 1 through holding it down.</param>
     /// <param name="elapsed">Seconds since the last frame.</param>
-    public void Update(bool isOver, bool? isMuted, double held, double elapsed)
+    public void Update(bool isOver, bool? isMuted, string words, double held, double elapsed)
     {
         bool isWanted = isOver || isMuted == true || held > 0;
         _opacity += ((isWanted ? 1 : 0) - _opacity) * (1 - Math.Exp(-elapsed / FadeSeconds));
@@ -60,16 +64,20 @@ public sealed class CoreButton : Grid
         }
         (Visibility, Opacity) = (Visibility.Visible, _opacity);
 
-        bool hasRoom = ActualWidth >= SmallestWithHint;
+        // Away from the rings only "Muted" stays. While the rest fades, it keeps saying what it said.
+        bool isMutedOnly = isMuted == true && !isOver;
         _icon.Text = isMuted is null ? Move : Microphone;
         _icon.Foreground = isMuted == true ? Alert : Cool;
         _back.Stroke = _icon.Foreground;
         _slash.Visibility = isMuted == true ? Visibility.Visible : Visibility.Collapsed;
-        _hint.Text = held > 0 ? "Keep holding to move"
-            : isMuted == true ? (isOver && hasRoom ? "Click to unmute, hold to move" : "Muted")
-            : isMuted == false ? "Click to mute, hold to move"
-            : "Hold to move";
-        _label.Visibility = hasRoom || (isMuted == true && held == 0) ? Visibility.Visible : Visibility.Collapsed;
+        _words.Text = held > 0 ? "Keep holding to move" : isMutedOnly ? "Muted" : words;
+        _hint.Text = isMuted switch
+        {
+            true => "Click to unmute, hold to move",
+            false => "Click to mute, hold to move",
+            null => "Hold to move",
+        };
+        _hint.Visibility = held == 0 && !isMutedOnly && ActualWidth >= SmallestWithHint ? Visibility.Visible : Visibility.Collapsed;
         _progress.Data = held > 0 ? Arc(held) : null;
     }
 
@@ -81,7 +89,7 @@ public sealed class CoreButton : Grid
         _slash.StrokeThickness = Math.Max(2, across * 0.045);
         double middle = size / 2, reach = across * 0.24;
         (_slash.X1, _slash.Y1, _slash.X2, _slash.Y2) = (middle - reach, middle - reach, middle + reach, middle + reach);
-        _label.RenderTransform = new TranslateTransform(0, across / 2 + 20);
+        _label.Margin = new Thickness(0, middle + across / 2 + LabelGap, 0, 0);
     }
 
     /// <summary>The part of the button's rim that shows how far along a hold is.</summary>

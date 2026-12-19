@@ -88,6 +88,34 @@ public class TerminalVoiceTests
     }
 
     [Fact]
+    public void Tells_once_that_an_answer_is_needed_and_where()
+    {
+        Dictate();
+        _voice.Prompt("a", Terminal);
+        Assert.Equal(0u, _voice.Waiting);
+        Assert.True(_voice.SetActivity("a", Activity.Waiting));
+        Assert.False(_voice.SetActivity("a", Activity.Waiting));
+        Assert.Equal(Terminal, _voice.Waiting);
+
+        Assert.False(_voice.SetActivity("a", Activity.Thinking)); // You answered.
+        Assert.Equal(0u, _voice.Waiting);
+        Assert.True(_voice.SetActivity("a", Activity.Waiting)); // The next question.
+        _voice.Finish("a");
+        Assert.Equal(0u, _voice.Waiting);
+    }
+
+    [Fact]
+    public void Nobody_waits_in_a_terminal_that_closed_or_is_not_followed()
+    {
+        Assert.False(_voice.SetActivity("a", Activity.Waiting));
+        Dictate();
+        _voice.Prompt("a", Terminal);
+        _voice.SetActivity("a", Activity.Waiting);
+        _isRunning = false;
+        Assert.Equal(0u, _voice.Waiting);
+    }
+
+    [Fact]
     public void A_prompt_that_waited_behind_another_turn_is_still_followed()
     {
         Dictate();

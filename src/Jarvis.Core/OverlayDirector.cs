@@ -9,8 +9,9 @@ public enum OverlayState { Hidden, Starting, Quiet, Listening, Speaking, Thinkin
 /// <param name="Activity">What Claude is doing while nobody talks.</param>
 /// <param name="Jobs">How many things Claude is working on, whoever is talking.</param>
 /// <param name="IsMuted">Whether the call is kept from hearing you, or null outside a call.</param>
+/// <param name="IsOpening">A call is being opened, and Claude is not there yet.</param>
 public readonly record struct Scene(bool IsShown, float Mic = 0, float Claude = 0, Activity Activity = Activity.None, int Jobs = 0,
-    bool? IsMuted = null);
+    bool? IsMuted = null, bool IsOpening = false);
 
 /// <summary>What to draw now.</summary>
 /// <param name="State">The overlay's state.</param>

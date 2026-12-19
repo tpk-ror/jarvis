@@ -28,7 +28,9 @@ public sealed class JarvisApp : System.Windows.Application
     private ReplyVoice _reply = null!;
     private readonly Stopwatch _demoClock = new();
     private readonly DispatcherTimer _demoTimer = new() { Interval = TimeSpan.FromMilliseconds(200) };
+    private readonly DispatcherTimer _alertTimer = new() { Interval = TimeSpan.FromSeconds(1.5) }; // Time to answer at once, and not be told.
     private Forms.NotifyIcon _tray = null!;
+    private Action? _noticeClicked; // What a click on the notice shown last does.
     private HotKeys _hotKeys = null!;
     private ShortcutsWindow? _shortcuts;
     private bool _isInCall;
@@ -49,8 +51,8 @@ public sealed class JarvisApp : System.Windows.Application
         string root = FindRoot();
         _voices = new VoiceLibrary(Path.Combine(root, "voice", "builtin"), Path.Combine(root, "voices"));
         _engine = new SpeechEngine(Path.Combine(root, "voice"), Path.Combine(DataFolder, "voice.log"));
-        _engine.Failed += () => Dispatcher.BeginInvoke(() => _tray.ShowBalloonTip(
-            8000, "Jarvis lost its voice", $"It will try again at your next dictated prompt. Details: {Path.Combine(DataFolder, "voice.log")}", Forms.ToolTipIcon.Warning));
+        _engine.Failed += () => Dispatcher.BeginInvoke(() => Notify("Jarvis lost its voice",
+            $"It will try again at your next dictated prompt. Details: {Path.Combine(DataFolder, "voice.log")}", Forms.ToolTipIcon.Warning));
         _reply = new ReplyVoice(_engine, IsSilent);
         _reply.SpeakingChanged += isSpeaking =>
         {
@@ -71,7 +73,7 @@ public sealed class JarvisApp : System.Windows.Application
         List<Shortcut> taken = ShortcutsWindow.Apply(_settings, _hotKeys);
         _tray = BuildTray();
         if (taken.Count > 0)
-            _tray.ShowBalloonTip(8000, "A shortcut is taken",
+            Notify("A shortcut is taken",
                 $"Another program already uses {string.Join(" and ", taken)}. Choose another under Shortcuts in Jarvis's menu.", Forms.ToolTipIcon.Info);
         _monitor.CallChanged += isInCall => Dispatcher.BeginInvoke(() =>
         {
@@ -100,6 +102,11 @@ public sealed class JarvisApp : System.Windows.Application
         _link = new LinkServer(Path.Combine(DataFolder, "link.json"), OnLink);
         LoadVoice();
         _demoTimer.Tick += (_, _) => Update(); // Wakes the hidden overlay for each pretend call.
+        _alertTimer.Tick += (_, _) =>
+        {
+            _alertTimer.Stop();
+            if (_settings.IsAlertOn && _terminal.Waiting is var process and not 0) Alert(process);
+        };
         if (StartInDemo) SetDemo(true);
         base.OnStartup(e);
     }
@@ -118,7 +125,8 @@ public sealed class JarvisApp : System.Windows.Application
             Math.Max(reading.ClaudePeak, _reply.Peak),
             activity,
             _terminal.Jobs,
-            isMuted);
+            isMuted,
+            isOpening);
     }
 
     private static double Now => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
@@ -130,6 +138,21 @@ public sealed class JarvisApp : System.Windows.Application
         if (!IsCalling) OpenClaude();
     }
 
+    /// <summary>Tells you that Claude needs an answer: a notice you can click, or a sound if you are in that window already.</summary>
+    private void Alert(uint process)
+    {
+        // Windows plays its own sound with a notice.
+        if (!ClaudeWindow.IsInFront(process))
+            Notify("Claude needs your answer", "Click here to go to it.", Forms.ToolTipIcon.None, () => ClaudeWindow.BringForward(process));
+        else if (!IsSilent) System.Media.SystemSounds.Asterisk.Play();
+    }
+
+    private void Notify(string title, string text, Forms.ToolTipIcon icon, Action? clicked = null)
+    {
+        _noticeClicked = clicked;
+        _tray.ShowBalloonTip(8000, title, text, icon);
+    }
+
     private bool IsCalling => _isInCall || Now < _openingUntil;
 
     private string Folder => Directory.Exists(_settings.CallFolder) ? _settings.CallFolder
@@ -139,7 +162,7 @@ public sealed class JarvisApp : System.Windows.Application
     private async Task ConnectAsync()
     {
         string? problem = await Task.Run(Installer.ConnectToClaude);
-        _tray.ShowBalloonTip(8000, problem is null ? "Jarvis is connected to Claude Code" : "Jarvis is not connected",
+        Notify(problem is null ? "Jarvis is connected to Claude Code" : "Jarvis is not connected",
             problem ?? "Type /jarvis in Claude Code to start a call. Windows that are open already need /reload-plugins once.",
             problem is null ? Forms.ToolTipIcon.Info : Forms.ToolTipIcon.Warning);
     }
@@ -158,7 +181,7 @@ public sealed class JarvisApp : System.Windows.Application
         }
         catch (Win32Exception)
         {
-            _tray.ShowBalloonTip(8000, "Jarvis could not open Claude", "Check that Claude Code is installed.", Forms.ToolTipIcon.Warning);
+            Notify("Jarvis could not open Claude", "Check that Claude Code is installed.", Forms.ToolTipIcon.Warning);
         }
     }
 
@@ -262,7 +285,12 @@ public sealed class JarvisApp : System.Windows.Application
                 _terminal.SetJobs(e.Session, e.Jobs);
                 break;
             case "status":
-                _terminal.SetActivity(e.Session, e.Status == "waiting" ? Activity.Waiting : Activity.Thinking);
+                if (!_terminal.SetActivity(e.Session, e.Status == "waiting" ? Activity.Waiting : Activity.Thinking)) break;
+                Dispatcher.BeginInvoke(() =>
+                {
+                    _alertTimer.Stop(); // A new question gets the whole time again.
+                    _alertTimer.Start();
+                });
                 break;
             case "done" or "end":
                 _reply.Finish(e.Session, e.IsAborted || e.Type == "end");
@@ -317,6 +345,11 @@ public sealed class JarvisApp : System.Windows.Application
         Overlay.Held += () => move.Checked = true;
         var demo = Toggle("Demo", StartInDemo, SetDemo);
         var startup = Toggle("Start with Windows", StartWithWindows.IsOn, isOn => StartWithWindows.IsOn = isOn);
+        var alert = Toggle("Tell me when Claude needs an answer", _settings.IsAlertOn, isOn =>
+        {
+            _settings.IsAlertOn = isOn;
+            _settings.Save();
+        });
         var aloud = Toggle("Read replies aloud", IsReadAloud, isOn =>
         {
             _settings.IsVoiceOn = isOn;
@@ -357,7 +390,7 @@ public sealed class JarvisApp : System.Windows.Application
             new Forms.ToolStripSeparator(),
             talk, mute, show,
             new Forms.ToolStripSeparator(),
-            overlay, aloud, voice, setUpVoice,
+            overlay, alert, aloud, voice, setUpVoice,
             new Forms.ToolStripSeparator(),
             move, new Forms.ToolStripMenuItem("Shortcuts…", null, (_, _) => ChooseShortcuts()), connect, demo, startup,
             new Forms.ToolStripSeparator(),
@@ -365,6 +398,7 @@ public sealed class JarvisApp : System.Windows.Application
         ]);
         var icon = new Forms.NotifyIcon { Icon = TrayIcon.Create(), Text = "Jarvis", ContextMenuStrip = menu, Visible = true };
         icon.DoubleClick += (_, _) => OpenClaude();
+        icon.BalloonTipClicked += (_, _) => _noticeClicked?.Invoke();
         return icon;
     }
 

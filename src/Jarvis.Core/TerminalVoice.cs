@@ -124,11 +124,21 @@ public sealed class TerminalVoice(Func<double> clock, Func<uint, bool> isRunning
             if (session == _session) (_isDone, _activity) = (false, Activity.Thinking);
     }
 
-    /// <summary>Claude started working or is waiting for an answer.</summary>
-    public void SetActivity(string session, Activity activity)
+    /// <summary>Claude started working or is waiting for an answer. Returns whether that wait has just begun.</summary>
+    public bool SetActivity(string session, Activity activity)
     {
         lock (_gate)
-            if (session == _session && !_isDone) _activity = activity;
+        {
+            if (session != _session || _isDone || activity == _activity) return false;
+            _activity = activity;
+            return activity == Activity.Waiting;
+        }
+    }
+
+    /// <summary>The Claude Code process that waits for your answer, or 0 when none does.</summary>
+    public uint Waiting
+    {
+        get { lock (_gate) return _session is not null && !_isDone && _activity == Activity.Waiting && isRunning(_process) ? _process : 0; }
     }
 
     /// <summary>The turn ended, perhaps with jobs left running in the background.</summary>

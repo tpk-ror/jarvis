@@ -14,6 +14,9 @@ public sealed class Settings
 
     public bool IsOverlayOn { get; set; } = true;
     public bool IsVoiceOn { get; set; } = true;
+
+    /// <summary>Whether to tell you when Claude has been waiting for your answer.</summary>
+    public bool IsAlertOn { get; set; } = true;
     public string Voice { get; set; } = "Butler";
     public double Size { get; set; } = 380;
 

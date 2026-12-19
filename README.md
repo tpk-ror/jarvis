@@ -28,6 +28,12 @@ and show when Claude listens, thinks, works and talks.
 A yellow ring stands for a request you made, a step running beside others, or a command or agent
 left running in the background. They stay while anyone talks, so you can see that work goes on.
 
+Put the mouse over the rings to read what they show, such as "Thinking, 2 tasks running".
+
+When Claude has needed your answer for a moment, Jarvis tells you: with a notification that takes you
+to that window when you click it, or with a sound if you are in that window already. This works in
+the sessions the rings follow. Turn it off with **Tell me when Claude needs an answer** in the menu.
+
 ## Using it
 
 | | Shortcut | With the mouse |
