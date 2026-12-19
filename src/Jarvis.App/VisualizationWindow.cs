@@ -23,7 +23,14 @@ public sealed class VisualizationWindow : Window
     [
         (VisualStyle.Reactor, "Reactor", "The original rings"),
         (VisualStyle.Dashboard, "Dashboard", "Lines from left to right"),
+        (VisualStyle.Globe, "Globe", "A turning sphere of lights"),
+        (VisualStyle.Helix, "Helix", "Your strand and Claude's, wound together"),
+        (VisualStyle.Hive, "Hive", "A honeycomb that lights up"),
+        (VisualStyle.Matrix, "Matrix", "Glyph rain, read like a terminal"),
+        (VisualStyle.MindMap, "Mind map", "Ideas branching from one center"),
+        (VisualStyle.Aperture, "Aperture", "An iris that opens to listen"),
     ];
+    private const int StylesPerRow = 4;
 
     private static readonly (string Name, Func<Look, SKColor> Get, Action<Visual, string> Set)[] Colors =
     [
@@ -76,46 +83,40 @@ public sealed class VisualizationWindow : Window
 
         // Half dark and half light, because the overlay floats over windows of both kinds.
         Color dark = Color.FromRgb(24, 26, 32), light = Color.FromRgb(245, 245, 247);
-        SKElement preview = Picture(null, 320);
+        SKElement preview = Picture(null, 296);
         var tile = new Border
         {
-            CornerRadius = new CornerRadius(12), Padding = new Thickness(14), Child = preview, BorderBrush = Edge, BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(12), Padding = new Thickness(8), Child = preview, BorderBrush = Edge, BorderThickness = new Thickness(1),
             Background = new LinearGradientBrush(
                 [new GradientStop(dark, 0), new GradientStop(dark, 0.5), new GradientStop(light, 0.5), new GradientStop(light, 1)], 0),
         };
         var caption = new TextBlock
         {
-            Text = "A pretend call, drawn with your choices.", Opacity = 0.6,
-            HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 8, 0, 12),
+            FontSize = 12, Opacity = 0.6, TextAlignment = TextAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 7, 0, 8),
         };
+        _show.Add(() => caption.Text = $"{Styles.First(one => one.Style == _settings.Visual.GetStyle()).About}.\nA pretend call, drawn with your choices.");
 
-        var styles = new UniformGrid { Columns = Styles.Length };
+        const double gap = 6;
+        var styles = new UniformGrid { Columns = StylesPerRow, Margin = new Thickness(-gap / 2) };
         var pictures = new List<SKElement> { preview };
         foreach ((VisualStyle style, string name, string about) in Styles)
         {
             IOverlayRenderer small = Visual.CreateRenderer(style);
             _small.Add(small);
-            SKElement picture = Picture(small, 60);
+            SKElement picture = Picture(small, 44);
             pictures.Add(picture);
-            var words = new StackPanel
+            var both = new StackPanel
             {
-                VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0),
-                Children =
-                {
-                    new TextBlock { Text = name, FontWeight = FontWeights.SemiBold },
-                    new TextBlock { Text = about, Opacity = 0.6, FontSize = 12, TextWrapping = TextWrapping.Wrap },
-                },
+                Children = { picture, new TextBlock { Text = name, FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 3, 0, 0) } },
             };
-            var both = new DockPanel();
-            DockPanel.SetDock(picture, Dock.Left);
-            both.Children.Add(picture);
-            both.Children.Add(words);
-            Border choice = Choice(both, new Thickness(8), () =>
+            Border choice = Choice(both, new Thickness(2, 5, 2, 4), () =>
             {
                 Change(visual => visual.Style = style.ToString());
                 ShowAll();
             });
-            choice.Margin = new Thickness(styles.Children.Count == 0 ? 0 : 5, 0, styles.Children.Count == 0 ? 5 : 0, 0);
+            choice.Margin = new Thickness(gap / 2);
+            choice.ToolTip = about;
             _show.Add(() => Mark(choice, _settings.Visual.GetStyle() == style));
             styles.Children.Add(choice);
         }

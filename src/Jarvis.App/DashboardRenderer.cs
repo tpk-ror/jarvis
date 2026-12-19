@@ -114,12 +114,6 @@ public sealed class DashboardRenderer : IOverlayRenderer
         }
     }
 
-    private static void Push(float[] heard, float latest)
-    {
-        Array.Copy(heard, 0, heard, 1, heard.Length - 1);
-        heard[0] = latest;
-    }
-
     private void DrawPanel(SKCanvas canvas, SKColor color, float opacity, float waiting, bool isStill)
     {
         // Dark, so that the lines stay readable over a white window.

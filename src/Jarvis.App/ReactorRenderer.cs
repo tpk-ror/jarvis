@@ -232,7 +232,7 @@ public sealed class ReactorRenderer : IOverlayRenderer
     {
         if (_layerSize == size) return;
         DisposeLayers();
-        _shade = RenderShade(size);
+        _shade = RenderShade(size, 0.72f, 0.6f);
         _ringGlow = RenderGlow(size, (canvas, paint) =>
         {
             foreach ((float radius, float width) in ((float, float)[])[(0.34f, 0.07f), (0.565f, 0.02f), (0.895f, 0.012f)])
@@ -244,19 +244,6 @@ public sealed class ReactorRenderer : IOverlayRenderer
         // This one is turned and enlarged every frame, which costs less from a small image.
         _segmentGlow = RenderGlow(Math.Max(8, size / GlowDivisor), (canvas, paint) => DrawSegments(canvas, paint, SKColors.White, 1));
         _layerSize = size;
-    }
-
-    /// <summary>A soft dark disc that keeps the rings readable over a white window.</summary>
-    private static SKImage RenderShade(int pixels)
-    {
-        using var surface = SKSurface.Create(new SKImageInfo(pixels, pixels, SKColorType.Alpha8, SKAlphaType.Premul));
-        var center = new SKPoint(pixels / 2f, pixels / 2f);
-        using var shader = SKShader.CreateRadialGradient(center, pixels / 2f,
-            [SKColors.Black.WithAlpha(Alpha(0.72f)), SKColors.Black.WithAlpha(Alpha(0.6f)), SKColors.Transparent],
-            [0, 0.8f, 1], SKShaderTileMode.Clamp);
-        using var paint = new SKPaint { Shader = shader };
-        surface.Canvas.DrawPaint(paint);
-        return surface.Snapshot();
     }
 
     private void DrawLayer(SKCanvas canvas, SKImage layer, SKRect place, SKColor color, float opacity)

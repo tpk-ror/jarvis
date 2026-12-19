@@ -4,7 +4,7 @@ using Jarvis.Core;
 namespace Jarvis.App;
 
 /// <summary>The ways the overlay can be drawn.</summary>
-public enum VisualStyle { Reactor, Dashboard }
+public enum VisualStyle { Reactor, Dashboard, Globe, Helix, Hive, Matrix, MindMap, Aperture }
 
 /// <summary>
 /// What a style is drawn with: a color for each meaning, and how long, fast, bright and dark
@@ -60,6 +60,12 @@ public sealed class Visual
     public static IOverlayRenderer CreateRenderer(VisualStyle style) => style switch
     {
         VisualStyle.Dashboard => new DashboardRenderer(),
+        VisualStyle.Globe => new GlobeRenderer(),
+        VisualStyle.Helix => new HelixRenderer(),
+        VisualStyle.Hive => new HiveRenderer(),
+        VisualStyle.Matrix => new MatrixRenderer(),
+        VisualStyle.MindMap => new MindMapRenderer(),
+        VisualStyle.Aperture => new ApertureRenderer(),
         _ => new ReactorRenderer(),
     };
 

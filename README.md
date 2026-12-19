@@ -91,11 +91,12 @@ Choose other shortcuts, or turn them off, under **Shortcuts** in the menu.
   are muted it unmutes instead, as always.
 - **Moving and resizing** puts a box around the rings. Drag a corner or side to resize, drag the
   middle to move, then press **Done**.
-- **Visualization** opens a window where you choose how Jarvis looks. The style is either the
-  original rings, or a square dashboard where your voice, Claude's voice, thinking and each task
-  run as lines from left to right. You also choose the four colors, and set the bar length, the
-  speed, the glow and how dark the background is. A pretend call shows each choice at once, and
-  **Back to the original** undoes them all.
+- **Visualization** opens a window where you choose how Jarvis looks. There are
+  eight styles: the original rings, a dashboard, a globe, a helix, a honeycomb, falling glyphs, a
+  mind map and the iris of a lens. Each shows the same things in its own way: your voice, Claude's
+  voice, thinking, a question for you and each task. You also choose the four colors, and set the
+  bar length, the speed, the glow and how dark the background is. A pretend call shows each choice
+  at once, and **Back to the original** undoes them all.
 - The button in the middle appears when the mouse is over the rings. Clicks anywhere else on them
   go to the window underneath.
 
