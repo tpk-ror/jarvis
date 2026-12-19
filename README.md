@@ -56,6 +56,28 @@ When Claude has needed your answer for a moment, Jarvis tells you: with a notifi
 to that window when you click it, or with a sound if you are in that window already. This works in
 the sessions the rings follow. Turn it off with **Tell me when Claude needs an answer** in the menu.
 
+### Choose how it looks
+
+There are eight styles. They all show the same things, each in its own way: your voice, Claude's
+voice, thinking, a question for you and each task. Choose one under **Visualization** in Jarvis's menu.
+
+<p align="center">
+  <img src="docs/styles.webp" width="880" alt="The eight styles side by side, in step with one pretend call: cyan while you talk, yellow marks for each task while Claude thinks, red when Claude needs your answer, and amber while Claude talks.">
+</p>
+
+| Style | What it looks like |
+|---|---|
+| **Reactor** | The original rings |
+| **Dashboard** | Lines from left to right |
+| **Globe** | A turning sphere of lights |
+| **Helix** | Your strand and Claude's, wound together |
+| **Hive** | A honeycomb that lights up |
+| **Matrix** | Glyph rain, read like a terminal |
+| **Mind map** | Ideas branching from one center |
+| **Aperture** | An iris that opens to listen |
+
+Version 1.2.0 has Reactor and Dashboard. The other six come with the next release.
+
 ## Using it
 
 | | Shortcut | With the mouse |
@@ -93,11 +115,10 @@ Choose other shortcuts, or turn them off, under **Shortcuts** in the menu.
   are muted it unmutes instead, as always.
 - **Moving and resizing** puts a box around the rings. Drag a corner or side to resize, drag the
   middle to move, then press **Done**.
-- **Visualization** opens a window where you choose how Jarvis looks. The style is either the
-  original rings, or a square dashboard where your voice, Claude's voice, thinking and each task
-  run as lines from left to right. You also choose the four colors, and set the bar length, the
-  speed, the glow and how dark the background is. A pretend call shows each choice at once, and
-  **Back to the original** undoes them all.
+- **Visualization** opens a window where you choose how Jarvis looks: one of the
+  [styles](#choose-how-it-looks), the four colors, the bar length, the speed, the glow and how dark
+  the background is. A pretend call shows each choice at once, and **Back to the original** undoes
+  them all.
 - The button in the middle appears when the mouse is over the rings. Clicks anywhere else on them
   go to the window underneath.
 
