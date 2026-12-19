@@ -1,5 +1,6 @@
-// Makes the pictures in the README with Jarvis's own drawing code: docs/jarvis.webp, a pretend
-// call, and docs/<state>.png, one for each state. The call needs ffmpeg on the PATH and takes a few minutes.
+// Makes the pictures in the README with Jarvis's own drawing code: docs/<state>.png, one for each
+// state, docs/styles.webp, every style side by side, and docs/jarvis.webp, a pretend call. The last
+// two need ffmpeg on the PATH and take a few minutes.
 //
 //     dotnet run --project tools/ReadmePictures
 
@@ -20,7 +21,8 @@ SKColor cool = new(64, 206, 255), warm = new(255, 176, 66), alert = new(255, 98,
 string folder = args.FirstOrDefault() ?? "docs";
 Directory.CreateDirectory(folder);
 SaveStates();
-return SaveCall();
+int failed = SaveStyles();
+return failed != 0 ? failed : SaveCall();
 
 // What happens on the pretend call.
 Scene SceneAt(double t) => t switch
@@ -66,7 +68,7 @@ int SaveCall()
     var renderer = new ReactorRenderer();
     var director = new OverlayDirector();
     SKCanvas canvas = surface.Canvas;
-    using Process ffmpeg = StartFfmpeg();
+    using Process ffmpeg = StartFfmpeg("jarvis.webp", Width, Height, FrameRate);
     using Stream film = ffmpeg.StandardInput.BaseStream;
 
     // The call starts over after its last frame, and the film ends where it opened.
@@ -128,15 +130,94 @@ int SaveCall()
     return ffmpeg.ExitCode;
 }
 
+// Every style at once, all showing the same pretend call, with a line below that says what they show.
+int SaveStyles()
+{
+    const int columns = 4, margin = 16, gap = 12, tile = (Width - 2 * margin - (columns - 1) * gap) / columns, name = 30, line = 52;
+    const int rate = 25, count = 10 * rate, blend = rate / 2;
+    const double step = 1.0 / rate;
+    VisualStyle[] styles = Enum.GetValues<VisualStyle>();
+    int rows = (styles.Length + columns - 1) / columns;
+    int height = margin + rows * (tile + name + gap) - gap + line;
+
+    static Scene At(double t) => t switch
+    {
+        < 2.4 => new Scene(true, Mic: Speech(t)),
+        < 5.4 => new Scene(true, Activity: Activity.Thinking, Jobs: t < 3.4 ? 1 : t < 4 ? 2 : 3),
+        < 7.2 => new Scene(true, Activity: Activity.Waiting, Jobs: 1),
+        _ => new Scene(true, Claude: Speech(t * 1.1)),
+    };
+
+    using var bold = new SKFont(SKTypeface.FromFamilyName("Segoe UI", SKFontStyle.Bold), 15) { Edging = SKFontEdging.Antialias };
+    using var label = new SKFont(SKTypeface.FromFamilyName("Segoe UI", SKFontStyle.Bold), 17) { Edging = SKFontEdging.Antialias };
+    using var paint = new SKPaint { IsAntialias = true };
+    using var surface = SKSurface.Create(new SKImageInfo(Width, height, SKColorType.Rgba8888, SKAlphaType.Premul));
+    using var tileSurface = SKSurface.Create(new SKImageInfo(tile, tile));
+    IOverlayRenderer[] renderers = [.. styles.Select(Visual.CreateRenderer)];
+    var director = new OverlayDirector();
+    var before = new Queue<SKImage>(); // The last moments before the film starts.
+    SKCanvas canvas = surface.Canvas;
+    using Process ffmpeg = StartFfmpeg("styles.webp", Width, height, rate);
+    using Stream film = ffmpeg.StandardInput.BaseStream;
+
+    // The film is the second time through. Its end fades into what came before its start, so it goes round without a jump.
+    for (int i = 0; i < 2 * count; i++)
+    {
+        OverlayFrame frame = director.Update(At(i % count * step), step);
+        canvas.Clear(back);
+        for (int one = 0; one < styles.Length; one++)
+        {
+            renderers[one].Draw(tileSurface.Canvas, tile, frame, step, isStill: false);
+            float left = margin + one % columns * (tile + gap), top = margin + one / columns * (tile + name + gap);
+            paint.Color = window;
+            canvas.DrawRoundRect(SKRect.Create(left, top, tile, tile + name), 12, 12, paint);
+            (paint.Style, paint.Color, paint.StrokeWidth) = (SKPaintStyle.Stroke, edge, 1);
+            canvas.DrawRoundRect(SKRect.Create(left + 0.5f, top + 0.5f, tile - 1, tile + name - 1), 12, 12, paint);
+            (paint.Style, paint.Color) = (SKPaintStyle.Fill, plain);
+            using (SKImage drawn = tileSurface.Snapshot()) canvas.DrawImage(drawn, left, top, SKSamplingOptions.Default);
+            canvas.DrawText(styles[one] == VisualStyle.MindMap ? "Mind map" : $"{styles[one]}", left + tile / 2f, top + tile + 14, SKTextAlign.Center, bold, paint);
+        }
+        (string words, paint.Color) = frame.State switch
+        {
+            OverlayState.Listening => ("You are talking", cool),
+            OverlayState.Speaking => ("Claude is talking", warm),
+            OverlayState.Waiting => ("Claude needs your answer", alert),
+            OverlayState.Thinking => ($"Claude is thinking and works on {frame.Jobs} task{(frame.Jobs == 1 ? "" : "s")}", job),
+            _ => ("", plain),
+        };
+        canvas.DrawText(words, Width / 2f, height - 20, SKTextAlign.Center, label, paint);
+
+        if (i < count - blend) continue;
+        if (i < count)
+        {
+            before.Enqueue(surface.Snapshot());
+            continue;
+        }
+        if (2 * count - i <= blend)
+        {
+            using SKImage earlier = before.Dequeue();
+            paint.Color = SKColors.Black.WithAlpha((byte)(255 * (blend - (2 * count - i) + 1) / blend));
+            canvas.DrawImage(earlier, 0, 0, SKSamplingOptions.Default, paint);
+        }
+        using SKImage picture = surface.Snapshot();
+        using SKPixmap pixels = picture.PeekPixels();
+        film.Write(pixels.GetPixelSpan());
+    }
+    foreach (IOverlayRenderer renderer in renderers) renderer.Dispose();
+    film.Close();
+    ffmpeg.WaitForExit();
+    return ffmpeg.ExitCode;
+}
+
 // WebP, because a GIF has only 256 colors and is larger even so.
-Process StartFfmpeg()
+Process StartFfmpeg(string file, int width, int height, int rate)
 {
     var start = new ProcessStartInfo("ffmpeg") { RedirectStandardInput = true };
     foreach (string argument in (string[])
     [
-        "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", $"{Width}x{Height}", "-r", $"{FrameRate}", "-i", "-",
+        "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", $"{width}x{height}", "-r", $"{rate}", "-i", "-",
         "-c:v", "libwebp_anim", "-pix_fmt", "bgra", "-lossless", "0", "-quality", "70", "-compression_level", "6", "-loop", "0",
-        Path.Combine(folder, "jarvis.webp"),
+        Path.Combine(folder, file),
     ]) start.ArgumentList.Add(argument);
     return Process.Start(start)!;
 }
