@@ -10,7 +10,7 @@ using SkiaSharp;
 using Activity = Jarvis.Core.Activity;
 
 const int Width = 880, Height = 440, Rings = 324;
-const int FrameRate = 60; // As often as most screens draw, so that the rings turn smoothly.
+const int FrameRate = 50; // Chrome shows 30 of these a second on a 60 Hz screen, but only 20 of a picture made at 60, 40 or 30.
 const double Loop = 18, Opening = 3.15; // It opens on full rings, for those who see only the first frame.
 
 SKColor back = new(13, 17, 23), window = new(22, 27, 34), edge = new(48, 54, 61);
@@ -128,7 +128,7 @@ int SaveCall()
     return ffmpeg.ExitCode;
 }
 
-// WebP, because a GIF stops at 50 frames a second and 256 colors, and is larger even so.
+// WebP, because a GIF has only 256 colors and is larger even so.
 Process StartFfmpeg()
 {
     var start = new ProcessStartInfo("ffmpeg") { RedirectStandardInput = true };
