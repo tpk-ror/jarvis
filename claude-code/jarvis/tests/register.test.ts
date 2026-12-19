@@ -12,7 +12,7 @@ function world(on: On, options: { isDictated: boolean; isInCall?: boolean; isRea
   const contexts: (readonly string[] | undefined)[] = []
 
   mock.env(on, { APPDATA: 'C:\\data' })
-  on('process.hookEnv', () => ({ value: { CLAUDE_PID: '42' } }))
+  on('process.hookEnv', () => ({ value: { CLAUDE_PID: '42', CLAUDE_PLUGIN_ROOT: 'C:\\project\\claude-code\\jarvis' } }))
   on('session.id', () => ({ value: 's1' }))
   on('session.cwd', () => ({ value: 'C:\\work' }))
   on('fs.read', (_, e) => {
@@ -25,7 +25,7 @@ function world(on: On, options: { isDictated: boolean; isInCall?: boolean; isRea
     posts.push({ url: e.url, authorization: e.init?.headers?.authorization, body })
     const isDictated = body.type === 'prompt' && options.isDictated
     const isSpoken = isDictated || (body.type === 'turn' && options.isInCall === true)
-    return { value: { status: 200, ok: true, headers: {}, text: JSON.stringify({ isSpoken, isReadAloud: isDictated && options.isReadAloud !== false }) } }
+    return { value: { status: 200, ok: true, headers: {}, text: JSON.stringify({ isSpoken, isReadAloud: isDictated && options.isReadAloud !== false, state: 'Hidden' }) } }
   })
   on('prompt.submit', (_, e) => {
     contexts.push(e.context)
@@ -148,6 +148,38 @@ test('a background job that ended is taken off once', async ($, on) => {
   await turn('t3')
   expect(posts.map(p => [p.body.type, p.body.jobs])).toEqual([['turn', 1], ['done', 1], ['turn', 2], ['done', 1], ['turn', 1], ['done', 0]])
 })
+
+for (const isRunning of [true, false])
+  test(`/jarvis starts a call${isRunning ? '' : ', and Jarvis too when it is closed'}`, async ($, on) => {
+    world(on, { isDictated: false, isRunning })
+    const clock = mock.clock(on)
+    const commands: string[] = []
+    const started: (readonly string[])[] = []
+    on('session.start', (_, e) => ({ cwd: e.cwd }))
+    on('command.register', (_, e) => ({ value: { command: e.name } }))
+    on('command.run', (_, e) => {
+      commands.push(`/${e.command} ${e.args}`)
+      return { text: '' }
+    })
+    on('process.run', (_, e) => {
+      started.push(e.argv)
+      // As Explorer answers, also when it worked.
+      return { value: { exitCode: 1, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+    })
+
+    const type = async (args: string) => {
+      await $.command.run({ command: 'jarvis', args } as Parameters<Engine['command']['run']>[0])
+      await clock.advance(100) // The call follows once the command is over.
+    }
+    await $.session.start({ cwd: 'C:\\work', surface: 'terminal', isInteractive: true })
+    await type('')
+    expect(commands).toEqual(['/voice call'])
+    expect(started).toEqual(isRunning ? [] : [['explorer.exe', 'C:\\project\\dist\\Jarvis.App.exe']])
+
+    await type(' Hangup ')
+    expect(commands).toEqual(['/voice call', '/voice hangup'])
+    expect(started.length).toBe(isRunning ? 0 : 1)
+  })
 
 test('a subagent is never read aloud', async ($, on) => {
   const { types } = world(on, { isDictated: true })

@@ -28,6 +28,7 @@ left running in the background. They stay while anyone talks, so you can see tha
 | | Shortcut | With the mouse |
 |---|---|---|
 | Talk to Claude, or show the call you are in | Ctrl+Alt+T | Jarvis's menu in the tray |
+| Talk to Claude in the terminal you are in | type `/jarvis` | |
 | Mute a call, and unmute it | Ctrl+Alt+M | Click the middle of the rings |
 | Move and resize the rings | | Hold the middle of the rings |
 | Show or hide the rings | Ctrl+Alt+J | Jarvis's menu in the tray |
@@ -35,6 +36,8 @@ left running in the background. They stay while anyone talks, so you can see tha
 Choose other shortcuts, or turn them off, under **Shortcuts** in the menu.
 
 - **Talking** opens Claude Code in a new window, in the folder of your last call, and starts a call.
+- **`/jarvis`** starts the call in the Claude Code session you type it in, and Jarvis too if it is
+  not running. `/jarvis hangup` ends the call.
 - **Muting** works on calls in a terminal and in the desktop app. Claude then hears silence, goes on
   working and can still talk to you; other programs still hear the microphone. The rings show
   "Muted" until you unmute or hang up.

@@ -2,7 +2,7 @@ import type { EngineInterface, Register, TurnStepResult } from 'claude-code'
 
 /** What Jarvis is told. It matches LinkEvent in Jarvis's LinkServer.cs. */
 type Report =
-  | { type: 'prompt' }
+  | { type: 'prompt' | 'look' }
   | { type: 'start' | 'jobs'; jobs: number }
   | { type: 'turn'; jobs: number; folder: string }
   | { type: 'status'; status: 'busy' | 'waiting' }
@@ -30,7 +30,7 @@ const background = () => running.size + started
 const jobs = () => Math.max(requests, tools) + background()
 
 /** Reports to Jarvis. Its answer says whether a prompt or turn was spoken, and if the reply will be read aloud. */
-async function tell($: EngineInterface, report: Report): Promise<{ isSpoken?: boolean; isReadAloud?: boolean }> {
+async function tell($: EngineInterface, report: Report): Promise<{ isSpoken?: boolean; isReadAloud?: boolean; state?: string }> {
   try {
     const folder = await $.env.get('APPDATA')
     if (folder === undefined) return {}
@@ -45,6 +45,21 @@ async function tell($: EngineInterface, report: Report): Promise<{ isSpoken?: bo
     return reply.ok ? JSON.parse(reply.text) : {}
   } catch {
     return {} // Jarvis is not running, which is fine.
+  }
+}
+
+/** Starts Jarvis if it is not running. Without it a call works too, but shows no rings. */
+async function open($: EngineInterface): Promise<void> {
+  if ((await tell($, { type: 'look' })).state !== undefined) return
+  try {
+    const root = (await $.process.hookEnv()).CLAUDE_PLUGIN_ROOT
+    if (root === undefined) return
+    // The add-on is in claude-code/jarvis of the project, and the app in dist.
+    const project = root.split(/[\\/]+/).filter(part => part !== '').slice(0, -2).join('\\')
+    // Explorer starts it as a double click would, apart from this session.
+    await $.process.run(['explorer.exe', `${project}\\dist\\Jarvis.App.exe`])
+  } catch {
+    // It has not been built, or cannot start here.
   }
 }
 
@@ -86,6 +101,30 @@ function say($: EngineInterface, text: string): void {
 }
 
 export const register: Register = on => {
+  on('session.start', async ($, e, next) => {
+    await $.command.register({
+      name: 'jarvis',
+      description: 'Talk to Claude: start a voice call, with the rings',
+      argumentHint: '[hangup]',
+      isTerminalOnly: true,
+    })
+    return next(e)
+  })
+
+  on('command.run', { command: 'jarvis' }, async ($, e) => {
+    const isLeaving = e.args.trim().toLowerCase() === 'hangup'
+    if (!isLeaving) await open($)
+    // One command cannot run another, so /voice follows once this one is over.
+    void $.clock.after(50, async () => {
+      try {
+        await $.command.run({ command: 'voice', args: isLeaving ? 'hangup' : 'call' })
+      } catch (error) {
+        $.ui.toast(`/voice did not start: ${error}`)
+      }
+    })
+    return {}
+  })
+
   on('prompt.submit', async ($, e, next) => {
     if (e.origin.kind === 'task-notification') {
       // One that ended before the last turn did is no longer in the list, so it is not taken off twice.
