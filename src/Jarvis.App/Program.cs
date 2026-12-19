@@ -9,7 +9,7 @@ namespace Jarvis.App;
 /// <summary>
 /// Jarvis.App                        run in the tray
 /// Jarvis.App --demo                 also loop a pretend conversation
-/// Jarvis.App --silent               speak at no volume, for testing
+/// Jarvis.App --silent               make no sound, for testing
 /// Jarvis.App --measure file secs    run the demo, write frame timings, quit
 /// Jarvis.App --snapshot folder      save a picture of each state, quit
 /// Jarvis.App --icon file            save the program's icon, quit

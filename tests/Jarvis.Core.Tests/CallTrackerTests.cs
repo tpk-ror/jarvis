@@ -27,7 +27,7 @@ public class CallTrackerTests
 
     [Theory]
     [InlineData(true, false)]  // dictation
-    [InlineData(false, true)]  // read-aloud or an app sound
+    [InlineData(false, true)]  // an app sound
     public void One_stream_alone_is_not_a_call(bool mic, bool speaker)
     {
         double now = 0;

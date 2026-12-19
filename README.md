@@ -1,6 +1,6 @@
 # Jarvis
 
-**Glowing rings and a voice for Claude Code on Windows.** They follow your voice calls and dictation,
+**Glowing rings for Claude Code on Windows.** They follow your voice calls and dictation,
 and show when Claude listens, thinks, works and talks.
 
 <p align="center">
@@ -11,7 +11,6 @@ and show when Claude listens, thinks, works and talks.
   <a href="#install"><b>Install</b></a> ·
   <a href="#using-it"><b>Using it</b></a> ·
   <a href="#without-the-app"><b>Without the app</b></a> ·
-  <a href="#voices"><b>Voices</b></a> ·
   <a href="#privacy"><b>Privacy</b></a>
 </p>
 
@@ -23,12 +22,11 @@ To try it, type these in Claude Code; the second one fetches the app:
 
 ## What you see
 
-- **Dictating in a terminal** (`/voice hold` or `/voice tap`): rings follow your voice, show what
-  Claude is doing, and the reply is read aloud in a voice you choose. Start dictating again to
-  interrupt. Typed prompts stay silent.
+- **Dictating in a terminal** (`/voice hold` or `/voice tap`): rings follow your voice and show what
+  Claude is doing, until its reply is there. Typed prompts do not bring them up.
 - **On a call in a terminal** (`/voice call`): the rings stay up for the whole call and follow
-  you, Claude's voice and the work going on in that terminal. The call keeps its own voice;
-  Jarvis reads nothing aloud, so you never hear two.
+  you, Claude's voice and the work going on in that terminal. The voice you hear is
+  the call's own; Jarvis does not change it.
 - **In a session you open through Jarvis** (`/jarvis`, the shortcut or the tray icon): the rings
   come up at once and also show Claude working on what you type. Ctrl+Alt+J hides them in the
   meantime.
@@ -129,7 +127,7 @@ panel closes when the call ends.
 
 The panel cannot hear, so its rings do not follow anyone's voice, and Claude may still be talking
 when it says "Ready". Above the prompt, a question from Claude takes its place until you answer.
-Reading aloud, muting, the shortcuts and the tray icon need the app.
+Muting, the shortcuts and the tray icon need the app.
 
 ### Or with the setup program
 
@@ -154,7 +152,6 @@ Run a newer setup program to update. Remove Jarvis under **Settings > Apps**.
 ### Or build it yourself
 
     pwsh scripts/publish.ps1        # builds dist\Jarvis.App.exe; needs the .NET 10 SDK
-    pwsh scripts/setup-voice.ps1    # optional: the voice, about 10 GB, needs an NVIDIA GPU
     claude plugin install jarvis --marketplace "$PWD\claude-code"   # the add-on, for every terminal
     dist\Jarvis.App.exe
 
@@ -162,65 +159,48 @@ Run a newer setup program to update. Remove Jarvis under **Settings > Apps**.
 
 ## The tray icon
 
-Jarvis lives in the system tray. Right-click it to choose or add a voice, turn reading aloud
-off, or start it with Windows.
-
-Reading replies aloud is optional. Tick it in the setup program, or choose **Set up reading aloud**
-in the menu later. The voice takes about half a minute to load and then keeps roughly 3 GB of graphics memory.
-Turning off "Read replies aloud" gives it back.
-
-## Voices
-
-Choose **Voice > Add a voice** and read a short text, or use a recording of 5 to 30 seconds.
-Add only your own voice, or one you have permission to use. Samples stay in `voices/`, which
-git ignores. The built-in voice, Butler, was made from a written description, not from a person.
+Jarvis lives in the system tray. Right-click it for everything it can do, such as starting
+it with Windows.
 
 ## Privacy
 
-- The rings read Windows' level meters and record nothing. Jarvis records only while you add a voice.
-- Voices are made on this PC. Nothing is sent to a speech service by Jarvis.
+- The rings read Windows' level meters and record nothing.
 - The Claude Code add-on talks to Jarvis over an address that only this PC can reach, and that
-  needs a secret from `%APPDATA%\Jarvis\link.json`, a file only your account can open. It sends
-  reply text only for dictated prompts; for calls it reports only whether Claude is busy, waiting
-  or done, how many things it is working on, and in which folder.
+  needs a secret from `%APPDATA%\Jarvis\link.json`, a file only your account can open. It
+  reports only whether Claude is busy, waiting or done, how many things it is working on, and in
+  which folder, never what you or Claude say.
 - Muting uses Windows' own volume setting for Claude. If Jarvis is ended by force while you are
   muted, Claude stays muted until Jarvis runs again.
 - The name you choose is kept on this PC by the add-on, and is sent to Claude as part of its instructions.
 - The folder for new sessions and calls is kept in `%APPDATA%\Jarvis\settings.json`.
 - Claude takes a picture of your screen only when you ask it to look. Everything on that screen
   is then sent to Claude as part of the conversation, so close anything private first.
-- For dictated prompts the add-on also tells Claude that the reply will be heard, so it answers
-  in short plain sentences. This note is not shown in the conversation.
 
 ## Security
 
 Found a way to make Jarvis do something it should not? Please report it privately; see
-[SECURITY.md](SECURITY.md). The voice engine's Python packages are installed from
-[a list](voice/requirements.txt) with the hash of every file, and its model at one fixed state.
+[SECURITY.md](SECURITY.md).
 
 ## License
 
-[MIT](LICENSE). The voice engine and its models are downloaded by the setup scripts and have
-licenses of their own. This is a personal project, not connected with Anthropic, Marvel or Disney.
-Ideas for later are in the [backlog](BACKLOG.md).
+[MIT](LICENSE). What `scripts/setup-calls.ps1` downloads has licenses of its own. This is a
+personal project, not connected with Anthropic, Marvel or Disney. Ideas for later are in the [backlog](BACKLOG.md).
 
 ## Check
 
     dotnet test --project tests/Jarvis.Core.Tests
     claude plugin test claude-code/jarvis            # the add-on
     pwsh scripts/check-overlay.ps1                  # the real window: click-through, focus, hotkey
-    pwsh scripts/check-voice.ps1                    # a dictated exchange and a call, at no volume
+    pwsh scripts/check-voice.ps1                    # a dictated exchange and a call
     dist\Jarvis.App.exe --snapshot shots             # a picture of every state, in each style
     dist\Jarvis.App.exe --measure timing.txt 30      # frame rate
     dotnet run --project tools/ReadmePictures       # makes the pictures above again; needs ffmpeg
 
 ## Where things are
 
-- `src/Jarvis.Core`: call detection, the spoken exchange, reply text to sentences, overlay states
-- `src/Jarvis.Audio`: Windows audio sessions, playback, recording
-- `src/Jarvis.App`: the overlay, tray, shortcuts and voice engine control
-- `voice/speech.py`: the voice engine, [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) run by
-  [faster-qwen3-tts](https://github.com/andimarafioti/faster-qwen3-tts)
+- `src/Jarvis.Core`: call detection, the spoken exchange, overlay states
+- `src/Jarvis.Audio`: Windows audio sessions
+- `src/Jarvis.App`: the overlay, tray, shortcuts and setup program
 - `claude-code/jarvis`: the Claude Code add-on. Claude Code reads it from here, so edits apply
   after `/reload-plugins`
 - `tools/AudioProbe`: logs what Windows reports, for tuning detection

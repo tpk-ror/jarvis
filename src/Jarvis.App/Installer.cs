@@ -34,19 +34,17 @@ public static class Installer
     /// <summary>This is the setup program.</summary>
     public static bool IsSetup => !IsInstalled && Assembly.GetExecutingAssembly().GetManifestResourceInfo(Payload) is not null;
 
-    /// <summary>The voice that reads replies aloud needs an NVIDIA card; its driver brings this file.</summary>
-    public static bool CanReadAloud => File.Exists(Path.Combine(Environment.SystemDirectory, "nvcuda.dll"));
-
     private static bool IsInside(string? path) =>
         path is not null && Path.GetFullPath(path).StartsWith(Folder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>Installs Jarvis, or updates the one that is there. Voices and settings are kept.</summary>
+    /// <summary>Installs Jarvis, or updates the one that is there. Settings are kept, and voices added in an older one.</summary>
     public static void Install(bool startsWithWindows)
     {
         CloseRunning();
         Directory.CreateDirectory(Folder);
-        // The add-on is replaced as a whole, so that nothing of an older one stays behind.
-        DeleteFolder(Path.Combine(Folder, "claude-code"));
+        // The add-on is replaced as a whole, so that nothing of an older one stays behind. The other two
+        // held the voice that read replies aloud until 1.2.0, about 10 GB.
+        foreach (string part in (string[])["claude-code", "voice", "scripts"]) DeleteFolder(Path.Combine(Folder, part));
         using (Stream packed = Assembly.GetExecutingAssembly().GetManifestResourceStream(Payload)!)
         using (var files = new ZipArchive(packed))
             files.ExtractToDirectory(Folder, overwriteFiles: true);
@@ -58,7 +56,7 @@ public static class Installer
         dynamic link = shell.CreateShortcut(Shortcut);
         link.TargetPath = App;
         link.WorkingDirectory = Folder;
-        link.Description = "Glowing rings and a voice for Claude Code";
+        link.Description = "Glowing rings for Claude Code";
         link.Save();
 
         if (startsWithWindows) StartWithWindows.Use(App);
@@ -92,17 +90,8 @@ public static class Installer
             : "Claude Code did not take the add-on. Update Claude Code, then choose \"Connect to Claude Code\" in Jarvis's menu.";
     }
 
-    /// <summary>Opens a window that downloads the voice for reading replies aloud, which takes a while.</summary>
-    public static void SetUpVoice(string root)
-    {
-        var info = new ProcessStartInfo("powershell.exe") { UseShellExecute = true };
-        foreach (string part in (string[])["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", Path.Combine(root, "scripts", "setup-voice.ps1"), "-Wait"])
-            info.ArgumentList.Add(part);
-        using Process? started = Process.Start(info);
-    }
-
     /// <summary>Removes Jarvis, except for this program itself; RemoveSelf does that.</summary>
-    /// <param name="isEverything">Also delete added voices and settings.</param>
+    /// <param name="isEverything">Also delete the settings, and voices added in an older version.</param>
     public static void Remove(bool isEverything)
     {
         if (!IsInstalled) throw new InvalidOperationException("This Jarvis was not installed by the setup program.");
@@ -165,7 +154,7 @@ public static class Installer
             }
     }
 
-    /// <summary>The voice engine, or a virus scanner, may hold on to a file for a moment.</summary>
+    /// <summary>A virus scanner, or an older version's voice engine, may hold on to a file for a moment.</summary>
     private static void DeleteFolder(string folder)
     {
         for (int attempt = 1; Directory.Exists(folder); attempt++)

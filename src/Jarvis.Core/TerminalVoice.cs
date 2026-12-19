@@ -4,11 +4,10 @@ namespace Jarvis.Core;
 public enum Activity { None, Thinking, Waiting }
 
 /// <summary>
-/// Follows one spoken exchange in a terminal: you dictate, Claude works, the reply is read.
-/// Typed prompts are left alone, so the rings and the voice only answer when spoken to.
-/// During a voice call every turn in that terminal is followed, and none is read: the call
-/// has a voice of its own. A Claude Code that was opened through Jarvis is kept: the rings stay
-/// up, and follow its turns, until a call ends or it closes.
+/// Follows one spoken exchange in a terminal: you dictate, Claude works, the reply is there.
+/// Typed prompts are left alone, so the rings only answer when spoken to.
+/// During a voice call every turn in that terminal is followed. A Claude Code that was opened
+/// through Jarvis is kept: the rings stay up, and follow its turns, until a call ends or it closes.
 /// Safe to use from several threads.
 /// </summary>
 /// <param name="clock">Monotonic seconds.</param>
@@ -32,7 +31,7 @@ public sealed class TerminalVoice(Func<double> clock, Func<uint, bool> isRunning
     private string? _session;
     private Activity _activity;
     private int _jobs;
-    private bool _isDone, _isSpeaking;
+    private bool _isDone;
     private double _waitUntil = double.MinValue, _hideAt = double.MinValue, _nextCheck;
 
     /// <summary>Which process is dictating now, or 0 when nobody is.</summary>
@@ -114,7 +113,7 @@ public sealed class TerminalVoice(Func<double> clock, Func<uint, bool> isRunning
     private void Follow(string session, uint process, int jobs = 1) =>
         (_session, _process, _jobs, _activity, _isDone) = (session, process, jobs, Activity.Thinking, false);
 
-    /// <summary>A prompt was sent. Returns whether it was dictated, so its reply should be read.</summary>
+    /// <summary>A prompt was sent. Returns whether it was dictated, so it should be followed.</summary>
     public bool Prompt(string session, uint process)
     {
         lock (_gate)
@@ -163,16 +162,6 @@ public sealed class TerminalVoice(Func<double> clock, Func<uint, bool> isRunning
         }
     }
 
-    /// <summary>Whether a reply is being read aloud now.</summary>
-    public void SetSpeaking(bool isSpeaking)
-    {
-        lock (_gate)
-        {
-            if (_isSpeaking && !isSpeaking) _hideAt = clock() + Linger;
-            _isSpeaking = isSpeaking;
-        }
-    }
-
     /// <summary>Whether the rings should show, and what for.</summary>
     public (bool IsShown, Activity Activity) Look()
     {
@@ -190,7 +179,7 @@ public sealed class TerminalVoice(Func<double> clock, Func<uint, bool> isRunning
                 if (_session is not null && !isRunning(_process)) _session = null;
             }
             if (_session is not null && !_isDone) return (true, _activity);
-            return (_kept.Count > 0 || _isSpeaking || now < _hideAt || now < _waitUntil, Activity.None);
+            return (_kept.Count > 0 || now < _hideAt || now < _waitUntil, Activity.None);
         }
     }
 }

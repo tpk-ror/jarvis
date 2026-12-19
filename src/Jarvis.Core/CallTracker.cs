@@ -2,7 +2,7 @@ namespace Jarvis.Core;
 
 /// <summary>
 /// Decides whether a voice call is in progress. A call holds the mic and a playback
-/// stream open together; dictation holds only the mic, read-aloud only playback.
+/// stream open together; dictation holds only the mic, an app sound only playback.
 /// </summary>
 public sealed class CallTracker
 {

@@ -14,8 +14,6 @@ recordings/
 *.wav
 *.flac
 
-!voice/builtin/*/sample.wav
-
 # Downloaded engines, their Python environments and models
 voice/rvc/
 voice/.venv/

@@ -8,21 +8,15 @@ type Report =
   | { type: 'start' | 'jobs'; jobs: number }
   | { type: 'turn'; jobs: number; folder: string; isKept: boolean }
   | { type: 'status'; status: 'busy' | 'waiting' }
-  | { type: 'text'; text: string }
-  | { type: 'done'; isAborted: boolean; jobs: number }
+  | { type: 'done'; jobs: number }
   | { type: 'end'; session: string }
-
-/** Sent to Claude beside a dictated prompt, so the reply suits being heard. */
-export const SPOKEN_REPLY = `The person dictated this prompt, and the text of your reply is read aloud to them as it streams. Write it to be heard: a few short, plain, conversational sentences with the answer first. Leave out tables, code, headings, lists, file paths and links unless they ask for them; when details matter, say where they are or offer them. Before a tool call that may take a while, say in a few words what you are doing.`
 
 const SETUP = 'https://github.com/tpk-ror/jarvis/releases/latest/download/Jarvis-Setup.exe'
 
 let process = 0
 let isSpoken = false // The turn under way answers a dictated prompt or is part of a voice call.
 let isKept = false // The rings stay up until the call ends or this Claude Code closes.
-let isReadAloud = false // Jarvis will read that answer aloud.
 let dictated: string | undefined // A dictated prompt whose own turn has not started yet.
-let unsent = '' // Reply text waiting its turn in the queue.
 let queue = Promise.resolve()
 
 // What Claude is working on, for a ring each.
@@ -43,8 +37,8 @@ function look($: EngineInterface): void {
   show($, mood, isInTurn ? jobs() : background())
 }
 
-/** Reports to Jarvis. Its answer says whether a prompt or turn was spoken, and if the reply will be read aloud. */
-async function tell($: EngineInterface, report: Report): Promise<{ isSpoken?: boolean; isReadAloud?: boolean; isKept?: boolean; state?: string }> {
+/** Reports to Jarvis. Its answer says whether a prompt or turn was spoken. */
+async function tell($: EngineInterface, report: Report): Promise<{ isSpoken?: boolean; isKept?: boolean; state?: string }> {
   try {
     const folder = await $.env.get('APPDATA')
     if (folder === undefined) return {}
@@ -116,18 +110,6 @@ function startTools($: EngineInterface, uses: TurnStepResult['toolUses']): void 
     else tools++
   }
   count($)
-}
-
-/** Sends reply text. Pieces that arrive while one is on its way go together in the next. */
-function say($: EngineInterface, text: string): void {
-  const isQueued = unsent !== ''
-  unsent += text
-  if (isQueued) return
-  queue = queue.then(async () => {
-    const text = unsent
-    unsent = ''
-    await tell($, { type: 'text', text })
-  })
 }
 
 export const register: Register = on => {
@@ -205,12 +187,8 @@ export const register: Register = on => {
     }
     if (e.origin.kind !== 'composer' || e.command !== undefined) return next(e)
     const answer = await tell($, { type: 'prompt' })
-    if (!answer.isSpoken) return next(e)
-    isSpoken = true
-    isReadAloud = answer.isReadAloud === true
-    dictated = e.text
-    if (!isReadAloud) return next(e)
-    return next({ ...e, context: [...(e.context ?? []), SPOKEN_REPLY] })
+    if (answer.isSpoken) [isSpoken, dictated] = [true, e.text]
+    return next(e)
   })
 
   on('turn.start', ($, e, next) => {
@@ -232,7 +210,7 @@ export const register: Register = on => {
         const answer = await tell($, { type: 'turn', jobs: told, folder: await $.session.cwd(), isKept })
         // Jarvis may have opened this session itself, and knows when a call is over.
         if (answer.state !== undefined) isKept = answer.isKept === true
-        if (answer.isSpoken) [isSpoken, isReadAloud] = [true, false]
+        if (answer.isSpoken) isSpoken = true
       })
     }
     return next(e)
@@ -243,25 +221,19 @@ export const register: Register = on => {
     tools = 0 // The last step's are done, or this one would not have begun.
     isAnswering = false
     count($)
-    const isHeard = isSpoken && isReadAloud
-    if (!isHeard && !isPanelUp()) {
+    if (!isPanelUp()) {
       const result = yield* next(e)
       startTools($, result.toolUses)
       return result
     }
     const stream = next(e)
-    let block: number | undefined
     for await (const chunk of stream) {
-      if (chunk.kind === 'text') {
-        if (isHeard) say($, block === undefined || block === chunk.index ? chunk.text : `\n\n${chunk.text}`)
-        block = chunk.index
+      if (chunk.kind === 'text' && !isAnswering) {
         isAnswering = true
         look($)
       }
       yield chunk
     }
-    // What Claude says before using a tool should be heard now, not after it.
-    if (isHeard && block !== undefined) say($, '\n\n')
     const result = await stream.result
     if (result.toolUses.length > 0) isAnswering = false
     startTools($, result.toolUses)
@@ -296,7 +268,7 @@ export const register: Register = on => {
     if (isSpoken) {
       isSpoken = false
       told = background()
-      send($, { type: 'done', isAborted: e.isAborted, jobs: told })
+      send($, { type: 'done', jobs: told })
       await queue // The last words must reach Jarvis before this turn lets go.
     }
     return next(e)

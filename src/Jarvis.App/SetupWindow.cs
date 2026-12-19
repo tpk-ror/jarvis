@@ -101,16 +101,13 @@ public sealed class SetupWindow : Window
         CheckBox startup = Choice("Start Jarvis when I sign in to Windows", null, isOn: true);
         CheckBox connect = Choice("Connect it to Claude Code",
             hasClaude ? null : "Claude Code was not found. You can connect it later from Jarvis's menu.", isOn: hasClaude, isPossible: hasClaude);
-        CheckBox voice = Choice("Read replies aloud when I dictate",
-            Installer.CanReadAloud ? "Downloads about 10 GB afterwards. You can also do this later." : "Needs an NVIDIA graphics card.",
-            isOn: false, isPossible: Installer.CanReadAloud);
         Show("Jarvis", "Glowing rings for Claude Code. They follow your voice calls and show when Claude listens, works and talks.",
-            startup, connect, voice,
+            startup, connect,
             Small("Installs for you only, so no admin rights are needed."),
-            Buttons(("Install", () => _ = InstallAsync(startup.IsChecked == true, connect.IsChecked == true, voice.IsChecked == true))));
+            Buttons(("Install", () => _ = InstallAsync(startup.IsChecked == true, connect.IsChecked == true))));
     }
 
-    private async Task InstallAsync(bool startup, bool connect, bool voice)
+    private async Task InstallAsync(bool startup, bool connect)
     {
         ShowWorking("Installing…");
         string? problem = null;
@@ -130,7 +127,6 @@ public sealed class SetupWindow : Window
             ShowFailure("Jarvis was not installed", e.Message, AskToInstall);
             return;
         }
-        if (voice) Installer.SetUpVoice(Installer.Folder);
 
         _rings = _rings with { State = OverlayState.Quiet, Jobs = 0 };
         var notes = new List<UIElement>
@@ -141,14 +137,13 @@ public sealed class SetupWindow : Window
         };
         if (problem is not null) notes.Add(Line(problem, isWarning: true));
         else if (connect) notes.Add(Small("Claude Code windows that are open already need /reload-plugins once."));
-        if (voice) notes.Add(Small("The voice is downloading in the other window. Jarvis works meanwhile."));
         notes.Add(Buttons(("Done", Close)));
         Show("Jarvis is ready", null, [.. notes]);
     }
 
     private void AskToRemove()
     {
-        CheckBox everything = Choice("Also delete the voices I added and my settings", null, isOn: false);
+        CheckBox everything = Choice("Also delete my settings, and voices I added in an older version", null, isOn: false);
         Show("Remove Jarvis?", "This takes it off this PC and out of Claude Code.", everything,
             Buttons(("Remove", () => _ = RemoveAsync(everything.IsChecked == true)), ("Cancel", Close)));
     }

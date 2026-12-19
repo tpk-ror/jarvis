@@ -18,9 +18,5 @@ Fixes go into the next release. Only the latest release of the app and of the ad
   file, as they could read anything else of yours. Jarvis does not try to stop them.
 - **The setup program is not signed.** Compare its SHA-256 with the one on the release page before
   you run it; the README says how.
-- **The voice for reading aloud** is installed from `voice/requirements.txt`, which holds the hash
-  of every file, and its model is fetched at one fixed state. PyTorch and the other packages in
-  that list have known weaknesses of their own from time to time. The engine reads only that
-  model and the voice samples on your PC, and is given no file from anyone else.
 - **Looking at your screen** happens only when you ask Claude to, and the picture then goes to
   Claude as part of the conversation.

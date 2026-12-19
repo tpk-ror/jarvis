@@ -10,15 +10,16 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using NAudio.CoreAudioApi;
 using NAudio.Wave;
-using Jarvis.Audio;
 using Jarvis.Core;
 
 if (args is ["--voice-call-helper"])
 {
     using (OpenMic())
-    using (var speaker = new VoicePlayer(isSilent: true))
+    using (var speaker = new WasapiPlayerBuilder().WithSharedMode().WithLatency(60).Build())
     {
-        speaker.Add(new byte[4800]); // Once started it keeps the speaker open, as a call does.
+        // It plays silence, which keeps the speaker open, as a call does.
+        speaker.Init(new BufferedWaveProvider(new WaveFormat(24000, 16, 1), TimeSpan.FromSeconds(1)) { ReadFully = true });
+        speaker.Play();
         Console.In.ReadToEnd(); // Until the stand-in hangs up, or goes away.
     }
     return 0;
@@ -36,35 +37,18 @@ await Connect();
 Expect("the rings are hidden at first", (await Send(new("look", session))).State == "Hidden");
 Expect("a typed prompt is left alone", !(await Send(new("prompt", session, me))).IsSpoken);
 
-// A first exchange, which may have to wait for the voice to load.
+// A dictated exchange.
 using (OpenMic()) await Until("the rings appear while dictating", 3, s => s != "Hidden");
 LinkReply answer = await Send(new("prompt", session, me));
 Expect("the dictated prompt counts as spoken", answer.IsSpoken);
-Expect("its reply will be read aloud", answer.IsReadAloud);
 await Send(new("start", session));
 await Until("they show thinking", 4, s => s == "Thinking");
 await Send(new("status", session, Status: "waiting"));
 await Until("they show that Claude needs you", 2, s => s == "Waiting");
 await Send(new("status", session, Status: "busy"));
 await Until("they go back to thinking", 2, s => s == "Thinking");
-await Send(new("text", session, Text: "The voice is loaded. "));
 await Send(new("done", session));
-await Until("the reply is read aloud", 120, s => s == "Speaking");
 await Until("the rings hide afterwards", 15, s => s == "Hidden");
-
-// A second one, with the voice warm, that gets interrupted by talking.
-using (OpenMic()) await Until("the rings appear again", 3, s => s != "Hidden");
-await Send(new("prompt", session, me));
-await Until("the rings settle", 4, s => s == "Thinking");
-foreach (string piece in (string[])["I fixed the date", " parser, and every test passes. ", "The change is small. ", "There is more to say, but you are about to interrupt. ", "This should not be heard. "])
-    await Send(new("text", session, Text: piece));
-await Until("the voice starts quickly", 1.5, s => s == "Speaking");
-using (OpenMic()) await Until("talking interrupts it", 1.5, s => s != "Speaking");
-await Send(new("text", session, Text: "Nor should this. "));
-await Task.Delay(1200); // Long enough for the voice to start, if it wrongly would.
-Expect("it stays quiet afterwards", (await Send(new("look", session))).State != "Speaking");
-await Send(new("done", session, IsAborted: true));
-await Until("the rings hide at the end", 15, s => s == "Hidden");
 
 // A voice call. It is muted for most of this, or people talking in the room would show instead.
 Expect("a turn outside a call is left alone", !(await Send(new("turn", session, me))).IsSpoken);
@@ -73,7 +57,6 @@ using (Process call = StartCall())
     await Until("the rings appear for a call", 5, s => s != "Hidden");
     LinkReply turn = await Send(new("turn", session, me));
     Expect("a turn in the call is followed", turn.IsSpoken);
-    Expect("its reply is left to the call's own voice", !turn.IsReadAloud);
     Expect("another terminal's turn is not part of it", !(await Send(new("turn", "other", me + 1))).IsSpoken);
 
     uint helper = (uint)call.Id;

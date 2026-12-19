@@ -36,12 +36,8 @@ public class TerminalVoiceTests
         _voice.SetActivity("a", Activity.Waiting);
         Assert.Equal((true, Activity.Waiting), _voice.Look());
 
-        _voice.SetSpeaking(true);
         _voice.Finish("a");
-        _now += 30;
         Assert.Equal((true, Activity.None), _voice.Look());
-        _voice.SetSpeaking(false);
-        Assert.True(_voice.Look().IsShown);
         _now += 2;
         Assert.False(_voice.Look().IsShown);
     }
@@ -52,7 +48,7 @@ public class TerminalVoiceTests
         Assert.False(_voice.Prompt("a", Terminal));
         Assert.False(_voice.Look().IsShown);
 
-        // The next prompt after a spoken one is typed, so it is silent again.
+        // The next prompt after a spoken one is typed, so it is left alone again.
         Dictate();
         Assert.True(_voice.Prompt("a", Terminal));
         _voice.Finish("a");
@@ -173,7 +169,7 @@ public class TerminalVoiceTests
     }
 
     [Fact]
-    public void Nothing_is_read_aloud_during_a_call()
+    public void A_prompt_during_a_call_does_not_count_as_dictated()
     {
         Dictate();
         _voice.SetCalling(Terminal);
@@ -218,7 +214,7 @@ public class TerminalVoiceTests
         _now += 3600;
         Assert.Equal((true, Activity.None), _voice.Look());
 
-        // Typed prompts are followed there, but not read aloud.
+        // Typed prompts are followed there too.
         Assert.False(_voice.Prompt("a", Terminal));
         Assert.True(_voice.Turn("a", Terminal));
         Assert.Equal((true, Activity.Thinking), _voice.Look());

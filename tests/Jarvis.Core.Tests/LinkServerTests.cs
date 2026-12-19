@@ -54,8 +54,8 @@ public sealed class LinkServerTests : IDisposable
     [Fact]
     public async Task Refuses_a_wrong_secret_and_any_web_page()
     {
-        using var wrong = await Post(new { type = "text", session = "a" }, token: new string('0', 64));
-        using var page = await Post(new { type = "text", session = "a" }, origin: "https://example.com");
+        using var wrong = await Post(new { type = "look", session = "a" }, token: new string('0', 64));
+        using var page = await Post(new { type = "look", session = "a" }, origin: "https://example.com");
         Assert.Equal(HttpStatusCode.Unauthorized, wrong.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, page.StatusCode);
         Assert.Empty(_received);
@@ -64,7 +64,7 @@ public sealed class LinkServerTests : IDisposable
     [Fact]
     public async Task Refuses_a_page_that_points_its_own_name_at_this_PC()
     {
-        using var response = await Post(new { type = "text", session = "a" }, host: "example.com");
+        using var response = await Post(new { type = "look", session = "a" }, host: "example.com");
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Empty(_received);
     }
@@ -133,15 +133,6 @@ public sealed class LinkServerTests : IDisposable
             foreach (var caller in callers) caller.Dispose();
         }
         Assert.Equal(100, _received.Count);
-    }
-
-    [Fact]
-    public async Task Takes_a_long_piece_of_a_reply()
-    {
-        string text = new('a', 300_000);
-        using var response = await Post(new { type = "text", session = "a", text });
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(text, Assert.Single(_received).Text);
     }
 
     [Fact]

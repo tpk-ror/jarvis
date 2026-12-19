@@ -4,5 +4,5 @@
   "author": { "name": "tpk-ror" },
   "license": "MIT",
   "homepage": "https://github.com/tpk-ror/jarvis",
-  "description": "Connects dictated prompts and voice calls to Jarvis, the voice overlay on this PC: its rings follow Claude's status, and it can read the reply to a dictated prompt aloud. Without Jarvis, /jarvis shows rings in a panel in the terminal."
+  "description": "Connects dictated prompts and voice calls to Jarvis, the voice overlay on this PC: its rings follow Claude's status. Without Jarvis, /jarvis shows rings in a panel in the terminal."
 }

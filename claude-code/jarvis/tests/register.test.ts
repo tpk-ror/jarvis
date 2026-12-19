@@ -1,13 +1,12 @@
 import type { On, TurnStepChunk } from 'claude-code'
 import type { Engine } from 'claude-code/testing'
 import { expect, mock, test } from 'claude-code/testing'
-import { SPOKEN_REPLY } from '../hooks/register'
 
 type ToolUse = { name: string; input: unknown }
 type Post = { url: string; authorization: string | undefined; body: Record<string, unknown> }
 
 /** Stands in for Jarvis and the engine, and keeps what the mod sent. */
-function world(on: On, options: { isDictated: boolean; isInCall?: boolean; isKept?: boolean; isReadAloud?: boolean; isRunning?: boolean; root?: string; toolUses?: ToolUse[][] }) {
+function world(on: On, options: { isDictated: boolean; isInCall?: boolean; isKept?: boolean; isRunning?: boolean; root?: string; toolUses?: ToolUse[][] }) {
   const posts: Post[] = []
   const contexts: (readonly string[] | undefined)[] = []
 
@@ -25,7 +24,7 @@ function world(on: On, options: { isDictated: boolean; isInCall?: boolean; isKep
     posts.push({ url: e.url, authorization: e.init?.headers?.authorization, body })
     const isDictated = body.type === 'prompt' && options.isDictated
     const isSpoken = isDictated || (body.type === 'turn' && options.isInCall === true)
-    return { value: { status: 200, ok: true, headers: {}, text: JSON.stringify({ isSpoken, isReadAloud: isDictated && options.isReadAloud !== false, isKept: options.isKept, state: 'Hidden' }) } }
+    return { value: { status: 200, ok: true, headers: {}, text: JSON.stringify({ isSpoken, isKept: options.isKept, state: 'Hidden' }) } }
   })
   on('prompt.submit', (_, e) => {
     contexts.push(e.context)
@@ -64,14 +63,11 @@ test('a dictated prompt is followed to the end, in order', async ($, on) => {
     authorization: 'Bearer secret',
     body: { session: 's1', process: 42, type: 'prompt' },
   })
-  expect(contexts[0]).toEqual([SPOKEN_REPLY])
-  expect(types()[1]).toBe('start')
+  expect(types()).toEqual(['prompt', 'start', 'status', 'done'])
   expect(posts[2]?.body.status).toBe('waiting')
-  expect(types().at(-1)).toBe('done')
-
-  const spoken = posts.filter(p => p.body.type === 'text').map(p => p.body.text).join('')
-  expect(spoken).toBe('Hello there.\n\nBye.\n\n')
-  // The reply on screen is untouched.
+  // The prompt and the reply are untouched, and neither is sent.
+  expect(contexts[0]).toBe(undefined)
+  expect(JSON.stringify(posts)).not.toContain('Hello')
   expect(chunks.map(c => (c.kind === 'text' ? c.text : c.kind))).toEqual(['thinking', 'Hello ', 'there.', 'Bye.'])
 })
 
@@ -82,14 +78,7 @@ test('a typed prompt sends nothing but the questions whether it was spoken', asy
   expect(contexts[0]).toBe(undefined)
 })
 
-test('with reading aloud off, only the status is followed', async ($, on) => {
-  const { contexts, types } = world(on, { isDictated: true, isReadAloud: false })
-  await runTurn($, 'hello')
-  expect(types()).toEqual(['prompt', 'start', 'status', 'done'])
-  expect(contexts[0]).toBe(undefined)
-})
-
-test('a turn of a voice call is followed, but not read aloud', async ($, on) => {
+test('a turn of a voice call is followed', async ($, on) => {
   const { posts, types } = world(on, { isDictated: false, isInCall: true })
   // What is said on a call starts a turn without passing through the prompt box.
   await $.turn.start({ text: 'what did we build', turnId: 't1' })
@@ -255,11 +244,10 @@ for (const root of ['C:\\claude-code\\jarvis', 'C:\\jarvis', ''])
     expect(started).toEqual([['explorer.exe', 'C:\\local\\Programs\\Jarvis\\Jarvis.App.exe']])
   })
 
-test('a subagent is never read aloud', async ($, on) => {
+test('a subagent does not end the exchange', async ($, on) => {
   const { types } = world(on, { isDictated: true })
   await $.prompt.submit({ text: 'go', wait: false, origin: { kind: 'composer' } })
   await runTurn($, 'search', 'agent-1')
-  expect(types().includes('text')).toBe(false)
   expect(types().includes('done')).toBe(false)
 })
 

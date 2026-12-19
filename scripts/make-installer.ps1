@@ -9,7 +9,7 @@ if (-not (Test-Path $dotnet)) { $dotnet = 'dotnet' }
 
 $work = Join-Path ([IO.Path]::GetTempPath()) "jarvis-installer-$([guid]::NewGuid().ToString('N'))"
 try {
-    $files = git -C $root ls-files -- claude-code voice scripts/setup-voice.ps1 LICENSE README.md
+    $files = git -C $root ls-files -- claude-code LICENSE README.md
     if ($LASTEXITCODE -or -not $files) { throw 'git did not list the files.' }
     foreach ($file in $files) {
         $to = Join-Path $work "files\$file"
