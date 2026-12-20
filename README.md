@@ -74,8 +74,6 @@ voice, thinking, a question for you and each task. Choose one under **Visualizat
 | **Mind map** | Ideas branching from one center |
 | **Aperture** | An iris that opens to listen |
 
-Version 1.2.0 has Reactor and Dashboard. The other six come with the next release.
-
 ## Using it
 
 | | Shortcut | With the mouse |

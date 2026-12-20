@@ -1,6 +1,6 @@
 <Project>
   <PropertyGroup>
-    <Version>1.2.0</Version>
+    <Version>1.3.0</Version>
     <!-- Otherwise the programs tell everyone in which folder, and by which user, they were built. -->
     <PathMap>$(MSBuildThisFileDirectory)=/jarvis/</PathMap>
     <Nullable>enable</Nullable>
