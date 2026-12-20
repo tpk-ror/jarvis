@@ -63,6 +63,8 @@ using (Process call = StartCall())
     await Within("the call can hear you", 2, () => IsMuted(helper) == false);
     PressMute();
     await Within("the mute shortcut stops that", 2, () => IsMuted(helper) == true);
+    // Windows keeps one mute for all of a program's sessions, and this one has dictated before.
+    await Throughout("it stays muted", 2.5, () => IsMuted(helper) == true);
     await Until("they show thinking in a call", 10, s => s == "Thinking");
     await Send(new("status", session, Status: "waiting"));
     await Until("they show in a call that Claude needs you", 10, s => s == "Waiting");
@@ -151,6 +153,18 @@ async Task Within(string what, double seconds, Func<bool> isSo)
         await Task.Delay(15);
     }
     Expect($"{what} ({clock.Elapsed.TotalSeconds:0.00} s)", true);
+}
+
+async Task Throughout(string what, double seconds, Func<bool> isSo)
+{
+    var clock = Stopwatch.StartNew();
+    bool isStill = true;
+    while (isStill && clock.Elapsed.TotalSeconds < seconds)
+    {
+        await Task.Delay(15);
+        isStill = isSo();
+    }
+    Expect(isStill ? $"{what} ({seconds} s)" : $"{what}: no longer after {clock.Elapsed.TotalSeconds:0.00} s", isStill);
 }
 
 // Whether Windows keeps a program from hearing the microphone, or null if it is not listening.

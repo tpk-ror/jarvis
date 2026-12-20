@@ -86,7 +86,12 @@ public sealed class ClaudeSessions : IDisposable
                 AudioSessionState state = found.Session.State;
                 bool isActive = state == AudioSessionState.AudioSessionStateActive;
                 if (found.IsMic && IsMuted is { } isMuted)
-                    SetMuted(found, isMuted && found.Program != ClaudeProgram.Terminal && state != AudioSessionState.AudioSessionStateExpired);
+                {
+                    if (IsOpenCall(found)) SetMuted(found, isMuted);
+                    // Windows keeps one mute for all of a program's sessions on a microphone. Undoing it for
+                    // dictation, or for a call that ended, would let the open call hear you again.
+                    else if (!isMuted || !_sessions.Any(other => other.Device == found.Device && IsOpenCall(other))) SetMuted(found, false);
+                }
                 // The microphone's own meter goes on for other programs, so it is not asked while muted.
                 bool isHeard = isActive && found.IsMuted != true;
                 result.Add(new SessionInfo(found.Program, found.IsMic, found.Device, found.ProcessId, found.Owner, isActive,
@@ -124,6 +129,9 @@ public sealed class ClaudeSessions : IDisposable
         }
         return new AudioReading(seconds, mic, speaker, micPeak, claudePeak, dictating, dictationPeak, calling);
     }
+
+    private static bool IsOpenCall(Found found) =>
+        found.IsMic && found.Program != ClaudeProgram.Terminal && found.Session.State != AudioSessionState.AudioSessionStateExpired;
 
     private static void SetMuted(Found found, bool isMuted)
     {
